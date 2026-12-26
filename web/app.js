@@ -11,7 +11,8 @@ const make = (tag, text = "", name = "") => Object.assign(document.createElement
 const points = value => Math.abs(value).toFixed(Math.abs(value) < 9.95 ? 1 : 0);
 const date = iso => new Date(`${iso}T12:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const clock = time => new Date(time).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
-const followed = story => follow.some(term => story.titles.some(title => new RegExp(`\\b${term.replace(/\W/g, "\\$&")}`, "i").test(title)));
+const named = term => new RegExp(`\\b${term.replace(/\W/g, "\\$&")}\\b`, term === term.toUpperCase() ? "" : "i");
+const followed = story => follow.some(term => story.titles.some(title => named(term).test(title)));
 const plural = (count, one, many) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
 /* The scale: everything on the page follows from this function */
@@ -56,7 +57,7 @@ function swing() {
 function stack(host, stories, scale) {
   const old = new Map([...host.children].map(slab => [slab.dataset.id, slab]));
   stories.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight)).forEach((story, i) => {
-    const id = String(story.id), known = old.get(id), slab = known || make("button");
+    const id = `${data.day} ${story.id}`, known = old.get(id), slab = known || make("button");
     old.delete(id);
     if (!known) {
       slab.dataset.id = id;
@@ -140,7 +141,7 @@ function drawStory(now) {
 function drawWatch(now) {
   localStorage.setItem("follow", JSON.stringify(follow));
   $("watch").replaceChildren(...follow.map(term => {
-    const mine = now.on.filter(story => new RegExp(`\\b${term.replace(/\W/g, "\\$&")}`, "i").test(story.titles.join(" ")));
+    const mine = now.on.filter(story => named(term).test(story.titles.join(" ")));
     const sum = mine.reduce((total, story) => total + story.weight, 0), row = make("li", term);
     const drop = Object.assign(make("button", "\u00d7"), { onclick: () => { follow = follow.filter(one => one !== term); draw(); } });
     drop.setAttribute("aria-label", `Stop following ${term}`);
@@ -192,7 +193,7 @@ function drawRecord() {
     bar.title = open ? `${date(row.day)}, still open` : `${date(row.day)}: said ${Math.round(100 * row.chance)}%, ${row.change > 0 ? "rose" : "fell"} ${Math.abs(row.change)}%`;
     bar.setAttribute("aria-label", bar.title);
     bar.setAttribute("aria-current", row.day === data.day);
-    bar.onclick = () => load(row.day);
+    bar.onclick = () => { load(row.day); scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); };
     return bar;
   }));
 }
