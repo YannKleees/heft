@@ -1,0 +1,12 @@
+fastapi
+httpx
+huggingface_hub
+model2vec
+numpy
+onnxruntime
+pandas
+pyarrow
+pytest
+scikit-learn
+tokenizers
+uvicorn

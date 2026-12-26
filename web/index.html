@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heft</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="pen.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside>
+    <h1>Heft</h1>
+    <section class="forecast" aria-live="polite">
+      <p id="session"></p>
+      <p class="huge" id="chance"></p>
+      <p id="meaning"></p>
+      <dl id="sum"></dl>
+    </section>
+    <section class="mine">
+      <h2>You follow</h2>
+      <ul id="watch"></ul>
+      <form id="follow"><input id="term" aria-label="Company or topic" placeholder="Company" maxlength="24" autocomplete="off"><button>Add</button></form>
+    </section>
+    <p class="note">An experiment, not investment advice.</p>
+  </aside>
+
+  <main>
+    <header>
+      <div><h2 id="title">Reading the news</h2><p id="count"></p></div>
+      <button id="replay" class="dark" hidden>Replay</button>
+    </header>
+    <section class="card stage" id="stage" aria-label="Scale">
+      <div class="room">
+        <div class="arm" id="arm"></div><div class="post"></div>
+        <div class="tray" id="trayUp"><div class="stack" id="up"></div><div class="pan"></div></div>
+        <div class="tray" id="trayDown"><div class="stack" id="down"></div><div class="pan"></div></div>
+      </div>
+      <p class="total left"><b id="ups"></b>points up</p>
+      <p class="total right"><b id="downs"></b>points down</p>
+      <div class="floor"><span>No clear side</span><div id="even"></div></div>
+    </section>
+    <section class="card line">
+      <h3>How the forecast moved</h3>
+      <div id="plot"><svg id="pen" aria-hidden="true"></svg><input id="scrub" type="range" min="0" max="1000" aria-label="Go back in time"></div>
+    </section>
+  </main>
+
+  <div class="side">
+    <section class="card" id="story" aria-label="Story"></section>
+    <section class="card pink">
+      <h3>What if this came out?</h3>
+      <form id="try"><input id="idea" aria-label="Your headline" placeholder="Chip stocks tumble" maxlength="200" autocomplete="off"><button class="dark">Weigh</button></form>
+      <p id="answer" role="status"></p>
+    </section>
+    <section class="card">
+      <h3>Track record</h3>
+      <p class="big" id="hits"></p>
+      <p class="soft" id="versus"></p>
+      <div id="bars"></div>
+      <button id="more" class="link">How good is it really?</button>
+    </section>
+  </div>
+
+  <dialog id="proof"><h2>How good is it really?</h2><div id="tests"></div><button class="dark" id="close">Close</button></dialog>
+</body>
+</html>
