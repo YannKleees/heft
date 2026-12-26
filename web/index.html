@@ -6,63 +6,43 @@
   <title>Heft</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
-  <script src="pen.js" defer></script>
+  <script src="chart.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <aside>
-    <h1>Heft</h1>
-    <section class="forecast" aria-live="polite">
-      <p id="session"></p>
-      <p class="huge" id="chance"></p>
-      <p id="meaning"></p>
-      <dl id="sum"></dl>
-    </section>
-    <section class="mine">
-      <h2>You follow</h2>
-      <ul id="watch"></ul>
-      <form id="follow"><input id="term" aria-label="Company or topic" placeholder="Company" maxlength="24" autocomplete="off"><button>Add</button></form>
-    </section>
-    <p class="note">An experiment, not investment advice.</p>
-  </aside>
+  <header>
+    <p class="brand">Heft</p>
+    <div><h1 id="title">Reading the night</h1><p id="when"></p></div>
+    <nav aria-label="Session"><button id="back" aria-label="Session before">‹</button><button id="next" aria-label="Session after">›</button><button id="live">Next session</button></nav>
+  </header>
 
-  <main>
-    <header>
-      <div><h2 id="title">Reading the news</h2><p id="count"></p></div>
-      <button id="replay" class="dark" hidden>Replay</button>
-    </header>
-    <section class="card stage" id="stage" aria-label="Scale">
-      <div class="room">
-        <div class="arm" id="arm"></div><div class="post"></div>
-        <div class="tray" id="trayUp"><div class="stack" id="up"></div><div class="pan"></div></div>
-        <div class="tray" id="trayDown"><div class="stack" id="down"></div><div class="pan"></div></div>
-      </div>
-      <p class="total left"><b id="ups"></b>points up</p>
-      <p class="total right"><b id="downs"></b>points down</p>
-      <div class="floor"><span>No clear side</span><div id="even"></div></div>
-    </section>
-    <section class="card line">
-      <h3>How the forecast moved</h3>
-      <div id="plot"><svg id="pen" aria-hidden="true"></svg><input id="scrub" type="range" min="0" max="1000" aria-label="Go back in time"></div>
+  <main class="card">
+    <div id="plot"><svg id="chart" role="img"></svg><div id="lane"></div><p id="tip" hidden></p></div>
+    <section id="news" aria-label="News">
+      <button id="earlier" aria-label="Story before">‹</button><button id="later" aria-label="Story after">›</button>
+      <p id="story" aria-live="polite"></p>
+      <p id="move"></p>
     </section>
   </main>
 
-  <div class="side">
-    <section class="card" id="story" aria-label="Story"></section>
-    <section class="card pink">
-      <h3>What if this came out?</h3>
-      <form id="try"><input id="idea" aria-label="Your headline" placeholder="Chip stocks tumble" maxlength="200" autocomplete="off"><button class="dark">Weigh</button></form>
-      <p id="answer" role="status"></p>
-    </section>
-    <section class="card">
-      <h3>Track record</h3>
-      <p class="big" id="hits"></p>
-      <p class="soft" id="versus"></p>
-      <div id="bars"></div>
-      <button id="more" class="link">How good is it really?</button>
-    </section>
-  </div>
+  <aside aria-live="polite">
+    <h2>Likely close</h2>
+    <p id="range"></p>
+    <p class="soft">8 of 10 closes should land here</p>
+    <h2>Chance of a rise</h2>
+    <p id="chance"></p>
+    <div id="meter"><i></i></div>
+    <dl id="facts"></dl>
+    <p class="note">An experiment, not investment advice.</p>
+  </aside>
 
-  <dialog id="proof"><h2>How good is it really?</h2><div id="tests"></div><button class="dark" id="close">Close</button></dialog>
+  <section class="card" id="others" aria-label="Other markets"></section>
+
+  <section class="card" id="past">
+    <div><h2>Track record</h2><p id="hits"></p><button id="more" class="link">How good is it?</button></div>
+    <svg id="record" role="group" aria-label="Past sessions"></svg>
+  </section>
+
+  <dialog id="proof"><h2>How good is it?</h2><div id="tests"></div><button class="dark" id="close">Close</button></dialog>
 </body>
 </html>

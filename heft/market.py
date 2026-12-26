@@ -1,7 +1,4 @@
-"""Nasdaq sessions and their results."""
-
-import io
-import urllib.request
+"""Trading days and hours in New York."""
 
 import pandas as pd
 from pandas.tseries.holiday import (
@@ -17,7 +14,6 @@ from pandas.tseries.holiday import (
     sunday_to_monday,
 )
 
-URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=NASDAQCOM"
 ZONE = "America/New_York"
 
 
@@ -32,17 +28,6 @@ class Exchange(AbstractHolidayCalendar):
     ]
 
 
-def returns():
-    """
-    Load the daily change of the Nasdaq Composite in percent.
-
-    :return: Series by session date
-    """
-    with urllib.request.urlopen(URL, timeout=60) as res:
-        df = pd.read_csv(io.BytesIO(res.read()), index_col=0, parse_dates=True)
-    return (df["NASDAQCOM"].dropna().pct_change() * 100).dropna()
-
-
 def sessions(start, end):
     """
     List the trading days between two dates.
@@ -55,6 +40,18 @@ def sessions(start, end):
     return pd.date_range(start, end, freq=days)
 
 
+def closing(day):
+    """
+    Find the closing time of a session. The day after Thanksgiving, 3 July and 24 December end at 13:00.
+
+    :param day: session date
+    :return: time in UTC
+    """
+    friday = day.month == 11 and day.dayofweek == 4 and 23 <= day.day <= 29
+    early = friday or (day.month, day.day) in {(7, 3), (12, 24)}
+    return (day + pd.Timedelta(hours=13 if early else 16)).tz_localize(ZONE).tz_convert("UTC")
+
+
 def window(day):
     """
     Find the hours whose news count for a session: from the last close until 9:00 in New York.
@@ -65,5 +62,4 @@ def window(day):
     :return: tuple of start and end in UTC
     """
     before = sessions(day - pd.Timedelta(days=10), day - pd.Timedelta(days=1))[-1]
-    start, end = before + pd.Timedelta(hours=16), day + pd.Timedelta(hours=9)
-    return tuple(t.tz_localize(ZONE).tz_convert("UTC") for t in (start, end))
+    return closing(before), (day + pd.Timedelta(hours=9)).tz_localize(ZONE).tz_convert("UTC")

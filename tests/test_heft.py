@@ -1,54 +1,70 @@
 """Checks of the rules that the forecast and the web page rely on."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
-from heft import market, scale
+from heft import forecast, market, news, prices
+from heft.desk import Desk
 from heft.tone import words
 
-RULE = {"base": 0.54, "slope": 0.36}
+LEVELS = np.linspace(0.01, 0.99, 99)
+RULE = {"news": 0.3, "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01], "levels": list(LEVELS), "shape": list(LEVELS * 4 - 2)}
 
 
-def test_quiet_night_gives_the_usual_chance():
-    assert scale.forecast([], RULE) == scale.forecast([1.0, 1.0], RULE) == 0.54
+def utc(text):
+    return pd.Timestamp(text, tz="UTC")
 
 
-def test_every_story_adds_its_own_share():
-    tones = [0.9, -0.4, 0.1, -0.2]
-    shares = [RULE["slope"] * tone / len(tones) for tone in tones]
-    assert scale.forecast(tones, RULE) == pytest.approx(RULE["base"] + sum(shares))
+def test_few_stories_do_not_move_the_forecast():
+    assert forecast.shift([1.0, 1.0], RULE) == 0
+    assert forecast.shift([1.0, 0.0, 0.5], RULE) == pytest.approx(0.15)
 
 
-def test_forecast_never_claims_certainty():
-    assert scale.forecast([1.0] * 9, {"base": 0.9, "slope": 5}) == 0.95
-    assert scale.forecast([-1.0] * 9, RULE | {"slope": 5}) == 0.05
+def test_chance_and_range_tell_the_same_story():
+    for middle in (-0.8, -0.1, 0.0, 0.4, 1.1):
+        chance = forecast.chance(middle, 1.2, RULE)
+        assert (chance > 0.5) == (forecast.edges(middle, 1.2, RULE)[2] > 1e-9)
+
+
+def test_range_covers_eight_of_ten():
+    low, *_, high = forecast.edges(0, 1, RULE)
+    draws = np.interp(np.random.default_rng(0).random(20000), RULE["levels"], RULE["shape"])
+    assert ((low < draws) & (draws < high)).mean() == pytest.approx(0.8, abs=0.01)
+
+
+def test_uncertainty_grows_and_a_session_counts_as_one():
+    start, end = utc("2026-12-22 14:00"), utc("2026-12-22 21:00")
+    wide = forecast.width(start, pd.date_range(start, end, periods=8), RULE)
+    assert wide[0] == 0
+    assert (np.diff(wide) > 0).all()
+    assert wide[-1] == pytest.approx(1)
+
+
+def test_price_lookup_never_sees_the_future():
+    line = pd.Series([1.0, 2.0], pd.to_datetime(["2026-12-22 14:00", "2026-12-22 14:15"], utc=True))
+    assert prices.at(line, utc("2026-12-22 14:14:59")) == 1.0
 
 
 @pytest.mark.parametrize(("title", "up", "down"), [
-    ("Stocks rise as oil falls", 1, 1),
-    ("China stocks erase rally", 0, 1),
-    ("Dow pares losses", 1, 0),
-    ("Apple holds an event", 0, 0),
+    ("Stocks rise as oil falls", 1, 1), ("China stocks erase rally", 0, 1), ("Dow pares losses", 1, 0), ("Apple holds an event", 0, 0),
 ])
 def test_words(title, up, down):
     assert [len(found) for found in words(title)] == [up, down]
 
 
-def test_window_ends_before_the_opening_bell():
-    start, end = market.window(pd.Timestamp("2026-12-28"))
-    assert start == pd.Timestamp("2026-12-24 21:00", tz="UTC")
-    assert end == pd.Timestamp("2026-12-28 14:00", tz="UTC")
-
-
-def test_holidays_are_no_sessions():
-    days = market.sessions("2026-12-23", "2026-12-28")
-    assert [day.day for day in days] == [23, 24, 28]
+def test_window_starts_at_an_early_close():
+    assert market.window(pd.Timestamp("2026-12-28")) == (utc("2026-12-24 18:00"), utc("2026-12-28 14:00"))
+    assert [day.day for day in market.sessions("2026-12-23", "2026-12-28")] == [23, 24, 28]
 
 
 def test_news_after_the_cutoff_is_ignored():
-    heft = scale.Scale.__new__(scale.Scale)
-    heft.rule, heft.tone, heft.stories = RULE, lambda titles: [1.0] * len(titles), lambda titles: list(range(len(titles)))
-    times = pd.to_datetime(["2026-12-24 20:59", "2026-12-25 10:00", "2026-12-28 14:00", "2026-12-28 14:01"], utc=True)
-    news = pd.DataFrame({"time": times, "source": "", "title": "Stocks rise", "url": ""})
-    seen, _ = heft.session(news, pd.Timestamp("2026-12-28"))
-    assert seen["time"].tolist() == list(times[1:3])
+    desk = Desk.__new__(Desk)
+    desk.tone, desk.stories = lambda titles: [1.0] * len(titles), lambda titles: list(range(len(titles)))
+    times = pd.to_datetime(["2026-12-24 17:59", "2026-12-25 10:00", "2026-12-28 14:00", "2026-12-28 14:01"], utc=True)
+    df = pd.DataFrame({"time": times, "source": "", "title": "Stocks rise", "url": ""})
+    assert desk.night(df, pd.Timestamp("2026-12-28"))["time"].tolist() == list(times[1:3])
+
+
+def test_feed_text_is_cleaned():
+    assert news.words_only("<b>S&amp;P 500</b>\n rises") == "S&P 500 rises"
