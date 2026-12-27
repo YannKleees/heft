@@ -6,6 +6,11 @@ let past = null,
   asked = 0,
   listed = null,
   wanted = null,
+  live = null,
+  heard = 0,
+  travel = null,
+  view = null,
+  read = null,
   shown = null,
   all = false;
 
@@ -32,28 +37,31 @@ function until(time) {
 }
 
 const inside = row => row.edges[0] <= row.change && row.change <= row.edges[4];
-const paint = (fresh = false) => {
-  grid = drawChart($("chart"), data, picked, fresh);
-};
+/** Look at the session from the moment under the pointer, from now while it runs, or from 9:00. */
+function paint(fresh = false) {
+  const [time, move] = travel ?? data.tick ?? [data.at, data.gap];
+  view = outlook(data, +new Date(time), move);
+  grid = drawChart($("chart"), data, view, picked, fresh);
+}
 
-/** Redraw everything for the session on screen. */
-function draw(fresh = false) {
+/** Say what the price does and what comes next. */
+function drawStatus() {
   const now = new Date(),
-    done = data.result !== null;
-  $("day").textContent = `, ${short(data.day)}`;
-  $("when").textContent = done
-    ? ""
-    : new Date(data.opening) > now
-      ? `Opens in ${until(data.opening)}`
-      : new Date(data.closing) > now
-        ? `Closes in ${until(data.closing)}`
-        : "Waiting for the official close";
-  $("back").disabled = data.day === past.sessions[0]?.day;
-  $("next").disabled = $("live").disabled = data.day === past.coming;
+    opening = new Date(data.opening) > now;
+  if (data.result !== null) return ($("when").textContent = "");
+  const next = opening ? `Opens in ${until(data.opening)}` : `Closes in ${until(data.closing)}`;
+  $("when").textContent =
+    new Date(data.closing) < now
+      ? "Waiting for the official close"
+      : now - heard > 15000
+        ? `${next}. No live price at the moment`
+        : `${price(data, live.move)} now. ${next}`;
+}
+
+/** Show what other markets do. */
+function drawMarkets() {
   $("night").textContent =
-    `The Nasdaq 100 moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The chance of a rise ${data.result === null ? "is" : "was"} ${Math.round(100 * data.chance)}%. The others since the last close:`;
-  paint(fresh);
-  drawNews();
+    `The Nasdaq 100 moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The others since the last close:`;
   $("others").replaceChildren(
     ...Object.entries(data.others).map(([name, values]) => {
       const line = make("li", name);
@@ -62,18 +70,57 @@ function draw(fresh = false) {
       return line;
     }),
   );
+}
+
+/** Redraw everything for the session on screen. */
+function draw(fresh = false) {
+  $("day").textContent = `, ${short(data.day)}`;
+  $("back").disabled = data.day === past.sessions[0]?.day;
+  $("next").disabled = $("live").disabled = data.day === past.coming;
+  if (live) follow();
+  paint(fresh);
+  drawStatus();
+  drawMarkets();
+  drawNews();
   drawRecord();
+}
+
+/** Put the newest price into the session on screen. Until 9:00 the forecast itself moves with it. */
+function follow() {
+  if (data.day !== past.coming || data.result !== null || live.time > data.closing) return false;
+  if (live.time < data.nine) Object.assign(data, { at: live.time, gap: live.move });
+  data.tick = [live.time, live.move];
+  Object.entries(live.others).forEach(([name, move]) => data.others[name].splice(-1, 1, move));
+  return true;
+}
+
+/** Listen to the prices that the server sends every two seconds. The browser reconnects by itself. */
+function listen() {
+  new EventSource("/api/live").onmessage = event => {
+    live = JSON.parse(event.data);
+    heard = Date.now();
+    if (!data) return;
+    if (follow()) {
+      paint();
+      drawMarkets();
+      document.title = `${price(data, live.move)} Heft`;
+    }
+  };
+  setInterval(() => data && drawStatus(), 1000);
 }
 
 /** List the stories of the night, first the five that matter most. Pointing at one marks its time in the chart. */
 function drawNews() {
-  const count = data.stories.length,
+  const count = data.stories.filter(one => one.time <= data.nine).length,
     events = data.events.map(one => `${one.title.replace(/ [mqy]\/[mqy]$/, "")} at ${clock(one.time)}`);
   $("shift").textContent =
     `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.${events.length ? ` US data today: ${events.join(", ")}.` : ""}`;
-  $("more").textContent = `Show all ${count}`;
-  $("more").hidden = all || count < 6;
-  const stories = all ? data.stories : data.stories.slice(0, 5),
+  $("more").textContent = `Show all ${data.stories.length}`;
+  $("more").hidden = all || data.stories.length < 6;
+  const late = data.day === past.coming ? data.stories.filter(one => one.time > read) : [];
+  $("fresh").textContent = late.length ? `${late.length} new` : "";
+  const sorted = [...late, ...data.stories.filter(one => !late.includes(one))],
+    stories = all ? sorted : sorted.slice(0, 5),
     text = JSON.stringify(stories);
   if (text === shown) return;
   shown = text;
@@ -141,52 +188,53 @@ function mark() {
     one.ariaExpanded = one.hash === location.hash;
   });
   if (!document.querySelector("section:target")) before?.focus();
-  if (data) drawRecord();
+  if (!data) return;
+  if (before?.hash === "#news" && data.day === past.coming) read = newest();
+  drawNews();
+  drawRecord();
 }
 
-/** Read the chart under the pointer. */
+/** Read the chart under the pointer. Where the session already has a price, show what the forecast was then. */
 $("plot").onpointermove = event => {
   if (!grid) return;
-  const x = event.clientX - $("plot").getBoundingClientRect().left,
+  const area = $("plot").getBoundingClientRect(),
+    x = event.clientX - area.left,
+    y = event.clientY - area.top,
     column = Math.floor(x / grid.cell);
   if (column < 0 || column >= grid.columns) return $("plot").onpointerleave();
-  const y = event.clientY - $("plot").getBoundingClientRect().top,
-    time = grid.time(column),
-    ahead = column >= grid.night,
+  const time = grid.time(column),
+    known = time <= grid.known.at(-1)[0],
     reach = (0.6 * (grid.time(grid.night - 1) - grid.time(0))) / grid.night;
-  const real =
-    time <= grid.known.at(-1)[0]
-      ? between(
-          grid.known.map(one => one[0]),
-          grid.known.map(one => one[1]),
-          time,
-        )
-      : null;
+  const times = grid.known.map(one => one[0]),
+    moves = grid.known.map(one => one[1]),
+    real = known ? between(times, moves, time) : null;
+  const before = travel?.[0];
+  travel = known && column >= grid.night ? [time, real] : null;
+  if (before !== travel?.[0]) paint();
   const near = data.stories.filter(story => Math.abs(new Date(story.time) - time) <= reach),
     plan = data.events.find(one => Math.abs(new Date(one.time) - time) <= reach);
   const box = $("tip");
   box.replaceChildren(document.createTextNode(moment(time)));
-  if (real !== null) box.append(make("b", `${price(data, real)}  ${signed(real)}`));
-  if (ahead) {
-    const share = (column - grid.night + 1) / (grid.columns - grid.night);
-    box.append(
-      make("div", `8 of 10: ${price(data, limit(data, share, 0.1))} to ${price(data, limit(data, share, 0.9))}`),
-    );
-  }
+  if (known) box.append(make("b", `${price(data, real)}  ${signed(real)}`));
+  else
+    box.append(make("div", `8 of 10: ${price(data, view.limit(0.1, time))} to ${price(data, view.limit(0.9, time))}`));
   if (plan) box.append(make("div", plan.title));
   if (near.length) box.append(make("div", near[0].title + (near.length > 1 ? ` and ${near.length - 1} more` : "")));
   box.hidden = $("cross").hidden = false;
   $("cross").style.left = `${(column + 0.5) * grid.cell - 2}px`;
-  box.style.left = `${x > $("plot").clientWidth / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
-  box.style.top = `${Math.min(y + 16, $("plot").clientHeight - box.offsetHeight - 8)}px`;
+  box.style.left = `${x > area.width / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
+  box.style.top = `${Math.min(y + 16, area.height - box.offsetHeight - 8)}px`;
 };
 $("plot").onpointerleave = () => {
   $("tip").hidden = $("cross").hidden = true;
+  if (!travel) return;
+  travel = null;
+  paint();
 };
 
 /** Explain the long tests and the chart. */
 function drawProof() {
-  const { range, direction } = past.tests,
+  const { range, direction, "during the session, 2026": during } = past.tests,
     share = one => `${(100 * one[0]).toFixed(0)}%`,
     names = {
       Heft: "Heft",
@@ -208,10 +256,20 @@ function drawProof() {
     `<p>In 2026, ${share(range["2026"].Heft.inside)} of closes landed inside the range. The target is 80%.</p>
     ${table(range["2026"])}
     <p>The penalty counts width and misses, so lower is better. Heft has the lowest.</p>
+    <p>During the session the range follows the price and narrows. In ${during.sessions} sessions of 2026 it held:</p>
+    <table><tr><th>New York time</th><th>inside</th><th>penalty</th><th>if it shrank evenly</th></tr>${Object.entries(
+      during,
+    )
+      .filter(([hour]) => hour !== "sessions")
+      .map(
+        ([hour, one]) =>
+          `<tr><td>${hour}</td><td>${share(one.Heft.inside)}</td><td>${one.Heft.penalty[0].toFixed(2)}</td><td>${one["shrinking evenly"].penalty[0].toFixed(2)}</td></tr>`,
+      )
+      .join("")}</table>
     <p>The direction is nothing special: right ${share(direction["2026"].right)} of the time, while expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p>
     <p>${live ? `${live} forecasts were written down before the opening, the others are` : "All past forecasts are"} replays from what was known at 9:00 in New York. The overnight move is already in the price at the opening, so this is no way to make money.</p>
     <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}</details>
-    <details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. The column at the right edge shows 50 possible closes, dark above the last close and light below it. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
+    <details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. After 9:00 in New York the pink part starts at the current price and the dashed lines keep the first forecast. Point at any moment of a session to see the range of that moment. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
 }
 
 /** Ask the server. When it does not answer, say so and try again until the answer is no longer needed. */
@@ -228,6 +286,9 @@ async function ask(address, needed = () => true) {
   }
 }
 
+/** Time of the latest headline. */
+const newest = () => data.stories.reduce((latest, one) => (one.time > latest ? one.time : latest), data.start);
+
 /** Open one session. */
 async function load(day) {
   const me = ++asked;
@@ -238,9 +299,11 @@ async function load(day) {
     stepping = document.activeElement.parentElement?.tagName === "HEADER";
   data = answer;
   if (!same) {
-    picked = null;
+    picked = travel = null;
     all = false;
   }
+  // Headlines that arrive from now on are marked as new until the news were opened.
+  if (data.day === past.coming) read ??= newest();
   draw(!same);
   if (stepping && document.activeElement.disabled !== false) $("back").focus();
 }
@@ -278,6 +341,7 @@ new ResizeObserver(() => data && paint()).observe($("plot"));
 (async () => {
   past = await ask("/api/record");
   drawProof();
+  listen();
   await load(past.coming);
   setInterval(async () => {
     const following = () => !document.hidden && wanted === past.coming;

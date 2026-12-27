@@ -1,10 +1,10 @@
-<img src="web/logo.svg" width="72" alt="">
+<img src="web/logo.svg" width="96" alt="">
 
 # Heft
 
-Where will the Nasdaq 100 close today? Heft answers with an honest range instead of a promise, before the market opens.
+Where will the Nasdaq 100 close today? Heft answers with an honest range instead of a promise before the market opens, and narrows it live until the close.
 
-![The dashboard on 24 December 2026](figures/dashboard.png)
+![The dashboard before the session of 28 December 2026](figures/dashboard.png)
 
 ## Problem
 
@@ -15,8 +15,9 @@ Heft is made for private investors and students. It puts that routine on one scr
 ## What we found
 
 1. **The range works.** Heft's "8 of 10" range held 81% of closes in 2026. The usual range from the volatility index is half as wide again and held 94%, so it says too little. Heft also beats a range built from recent price swings, by a small margin.
-2. **The direction is nothing special.** Heft is no better than expecting the overnight move to last.
-3. **News explains, it does not predict.** Once the overnight price is known, headlines add nothing we could measure. Heft still shows them, with the price move after each story.
+2. **It gets sharper during the day.** The range follows the live price and narrows. At every full hour it held 83% to 88% of closes, with a third of the first penalty left at 15:00.
+3. **The direction is nothing special.** Heft is no better than expecting the overnight move to last.
+4. **News explains, it does not predict.** Once the overnight price is known, headlines add nothing we could measure. Heft still shows them, with the price move after each story.
 
 ## Run it
 
@@ -58,6 +59,7 @@ We read day reports of traders and strategists, published morning notes and brok
 | Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | News drawer with scheduled US data |
 | How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink blocks |
 | What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Two large numbers at the edges of the pink area |
+| What has changed? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Range that follows the live price, first forecast as dashed lines |
 | Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Track record drawer |
 
 ## How it works
@@ -65,12 +67,13 @@ We read day reports of traders and strategists, published morning notes and brok
 1. **Price.** A contract on the Nasdaq 100 trades day and night on Hyperliquid. Its move since the last close is the middle of the forecast.
 2. **Range.** The volatility index VXN says how far the market expects to move. The shape of the range comes from real sessions from 2007 to 2020. How fast it widens during the night comes from hourly prices from June to 10 November 2026.
 3. **News.** Heft collects headlines from ten publisher feeds every minute and fills gaps from an archive. One language model merges copies of the same story, a second one and a word list judge the tone. The average tone shifts the forecast by a small learned weight.
-4. **Write it down.** At 9:00 in New York, 30 minutes before the opening, a [GitHub job](.github/workflows/daily.yml) stores the forecast in [`data/live.json`](data/live.json). The commit history shows when. A stored forecast is never changed, and a late one is not stored at all.
+4. **Follow the day.** The page gets a new price every two seconds, also at night and on weekends. After 9:00 the range starts at the current price and only counts the hours that are left. The forecast of 9:00 stays as dashed lines and is the one that is scored. Point at any moment of a past session to see the range of that moment.
+5. **Write it down.** At 9:00 in New York, 30 minutes before the opening, a [GitHub job](.github/workflows/daily.yml) stores the forecast in [`data/live.json`](data/live.json). The commit history shows when. A stored forecast is never changed, and a late one is not stored at all.
 
 | Design choice | Reason |
 | --- | --- |
-| Blocks instead of a line | People judge chances better from things they can count ([Kay et al. 2016](https://vis.mit.edu/classes/6.859/readings/pdfs/Kay-WhenishIsMyBus.pdf), [Fernandes et al. 2018](https://idl.uw.edu/papers/uncertainty-bus)). Pink holds 8 of 10 possible prices, the blocks at the end are 50 equally likely closes. |
-| One chart, everything else in drawers | The first screen answers one question. Two reviewers who did not know the project tested it. |
+| Blocks instead of a line | Price and forecast share one grid, so every pink block is a place where the real price can land. |
+| One chart, everything else in drawers | The first screen answers one question. |
 | Range first, direction second | The range can be tested and holds. The direction only repeats the night. |
 | News gets a small weight | It was learned from the data, and even that weight is not certain to differ from zero. |
 | Price after each story | It shows whether the market reacted. It does not prove that the story was the cause. |
@@ -97,6 +100,19 @@ These are 2,619 and 140 sessions, 8 June to 24 December 2026. The last row scale
 | Recent price swings | 0.08 [0.04, 0.12] | 0.26 [0.04, 0.48] |
 
 FRED publishes the volatility index of a day only on the next morning after 9:00. Test and live forecast therefore both use the value of the day before.
+
+**During the session.** The same test at every full hour on 138 sessions of 2026. How much the price moves in each hour is learned from the other months. The range of 9:00 has a penalty of 4.16 on these sessions.
+
+| New York time | Inside | Penalty | If it shrank evenly | Saved by Heft |
+| --- | --- | --- | --- | --- |
+| 10:00 | 83% | **3.64** | 3.68 | 0.04 [-0.04, 0.10] |
+| 11:00 | 84% | **2.79** | 2.98 | 0.19 [0.06, 0.31] |
+| 12:00 | 83% | **2.36** | 2.52 | 0.16 [0.01, 0.30] |
+| 13:00 | 86% | **1.89** | 2.17 | 0.28 [0.16, 0.38] |
+| 14:00 | 88% | **1.53** | 1.73 | 0.19 [0.09, 0.29] |
+| 15:00 | 87% | **1.30** | 1.39 | 0.09 [0.03, 0.15] |
+
+The range is a little too wide in the afternoon, and at 10:00 the advantage is not certain.
 
 **Direction**
 

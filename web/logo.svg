@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <clipPath id="stem"><rect x="22" width="10" height="32" rx="2.5"/></clipPath>
-  <path d="M0 2.5A2.5 2.5 0 0 1 2.5 0h5A2.5 2.5 0 0 1 10 2.5V12h12v8H10v9.5A2.5 2.5 0 0 1 7.5 32h-5A2.5 2.5 0 0 1 0 29.5z" fill="#161616"/>
-  <g clip-path="url(#stem)">
-    <path d="M22 0h10v32H22z" fill="#f7c8e2"/>
-    <path d="M22 6h10v20H22z" fill="#ee96cb"/>
-    <path d="M22 12h10v8H22z" fill="#cf4a9c"/>
+  <g id="half" fill="#cf4a9c">
+    <path d="M0 0 5.4 6.2V21L0 15.5z"/>
+    <path d="M6.9 7.9 9.5 10.9H12.3V28L6.9 22.5z"/>
   </g>
+  <use href="#half" transform="matrix(-1 0 0 1 32 0)"/>
+  <path d="M13.8 10.9h4.4V23h-4.4z" fill="#cf4a9c"/>
+  <path d="M13.8 24.5h4.4v5.2L16 32l-2.2-2.3z" fill="#161616"/>
 </svg>

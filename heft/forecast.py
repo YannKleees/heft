@@ -9,6 +9,7 @@ import pandas as pd
 from heft.market import ZONE
 
 RULE = Path(__file__).parent / "rule.json"
+NOISE = 0.05  # the contract and the official close differ by about this part of a usual day
 FEWEST = 3  # stories needed before the news counts
 LEVELS = [0.1, 0.25, 0.5, 0.75, 0.9]
 
@@ -74,18 +75,6 @@ def edges(middle, spread, rule):
     :return: array of moves in percent
     """
     return middle + spread * np.interp(LEVELS, rule["levels"], rule["shape"])
-
-
-def closes(middle, spread, rule):
-    """
-    Draw 50 equally likely closes.
-
-    :param middle: expected move in percent
-    :param spread: usual size of the remaining move in percent
-    :param rule: learned rule
-    :return: array of moves in percent, lowest first
-    """
-    return middle + spread * np.interp((np.arange(50) + 0.5) / 50, rule["levels"], rule["shape"])
 
 
 def load():

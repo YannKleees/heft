@@ -14,6 +14,7 @@ from heft import forecast, market, prices
 OUT = Path("figures/results.json")
 DATA = Path("data")
 PAST, RECENT, HOURS = DATA / "past.csv", DATA / "recent.csv", DATA / "hours.json"
+DURING = DATA / "during.csv"
 
 
 def usual(fear, days):
@@ -156,11 +157,45 @@ def ranges(df, said, others):
     return out
 
 
+def updates(df, moves, rule):
+    """
+    Test the range that narrows during a session, at every full hour from 10:00 to 15:00.
+
+    How much the price moves in each hour is learned from the other months, so no session helps to judge itself.
+
+    :param df: sessions
+    :param moves: move since the last close until every full hour
+    :param rule: learned rule
+    :return: dict of scores by hour, compared with the range of 9:00 and with one that shrinks evenly
+    """
+    df, out = df.loc[moves.index], {}
+    steps = (moves.diff(axis=1).iloc[:, 1:].div(df["day"], axis=0) ** 2).set_axis(range(9, 16), axis=1)
+    left = pd.DataFrame(index=moves.index, columns=range(9, 16), dtype=float)
+    for month in set(moves.index.month):
+        own = moves.index.month == month
+        usual_steps = steps[~own].clip(upper=steps[~own].stack().quantile(0.995)).mean()
+        left.loc[own] = (usual_steps[::-1].cumsum()[::-1] / usual_steps.sum()).to_numpy()
+    even = np.sqrt((16 - np.arange(9, 16)) / 7)
+
+    def around(middle, spread):
+        moves = np.outer(spread, forecast.edges(0, 1, rule)[[0, 1, 3, 4]]) + middle.to_numpy()[:, None]
+        return pd.DataFrame(moves, df.index, ["low", "inner low", "inner high", "high"])
+
+    morning = around(moves["9"], df["day"])
+    for hour in range(10, 16):
+        price = moves[str(hour)]
+        out[f"{hour}:00"] = ranges(df, around(price, df["day"] * np.sqrt(left[hour] + forecast.NOISE**2)), {
+            "shrinking evenly": around(price, df["day"] * even[hour - 9]), "range of 9:00": morning,
+        })
+    return out
+
+
 def main():
     """Learn the rule, test it and save both."""
     hours = json.loads(HOURS.read_text())
     fear, close = prices.official("VXNCLS"), prices.official("NASDAQ100")
     past, recent = (load(path, fear, close, hours) for path in (PAST, RECENT))
+    during = pd.read_csv(DURING, index_col=0, parse_dates=True)
     rule, rng = learn(past, hours), np.random.default_rng(0)
 
     full, plain, others = [], [], []
@@ -186,6 +221,7 @@ def main():
             "2010 to 2020": ranges(old, full, others) | {"sessions": len(old)},
             "2026": ranges(recent, now, simple(past, recent)) | {"sessions": len(recent)},
         },
+        "during the session, 2026": updates(recent, during, rule) | {"sessions": len(during)},
         "direction": {"2010 to 2020": direction(old, full), "2026": direction(recent, now)},
         "change of the Brier score by news, below 0 is better": {
             "2010 to 2020": {"sessions": int(told.sum()), "change": effect(old[told], full[told], plain[told])},

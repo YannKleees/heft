@@ -30,6 +30,16 @@ def candles(coin, interval, start):
     return pd.Series([float(row["c"]) for row in found], ends, name=coin)
 
 
+def newest():
+    """
+    Load the price of every contract at this moment.
+
+    :return: dict of prices by name
+    """
+    req = urllib.request.Request(HYPERLIQUID, b'{"type": "allMids", "dex": "xyz"}', {"Content-Type": "application/json"})
+    return {name: float(price) for name, price in json.loads(download.read(req, timeout=10, tries=1)).items()}
+
+
 def official(name):
     """
     Load a daily series, such as the close of the Nasdaq 100.

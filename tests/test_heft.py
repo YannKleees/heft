@@ -11,6 +11,7 @@ import evaluate
 from heft import forecast, market, news, prices
 from heft.desk import Desk
 from heft.sessions import Sessions
+from heft.sources import OTHERS, Sources
 from heft.tone import words
 
 LEVELS = np.linspace(0.01, 0.99, 99)
@@ -120,7 +121,7 @@ def sessions(tmp_path):
         line=pd.Series(np.linspace(100, 110, len(times)), times), others={}, agenda=[], news=headlines,
         close=pd.Series(np.linspace(25000, 26000, len(days)), days), fear=pd.Series(20.0, days),
     )
-    desk = SimpleNamespace(night=lambda news, day: news)
+    desk = SimpleNamespace(night=lambda news, day, until=None: news)
     return Sessions(sources, desk, RULE, tmp_path / "replays.json", tmp_path / "live.json")
 
 
@@ -159,5 +160,35 @@ def test_page_gets_everything_it_draws(sessions):
     shown = sessions.show(sessions.days()[-1])
     assert shown["day"] == "2026-12-28"
     assert shown["result"] is None
-    assert len(shown["closes"]) == 50
     assert shown["price"][0] == ["2026-12-24T18:00:00Z", 0.0]
+
+
+def test_newest_price_is_compared_with_the_last_close(sessions):
+    sessions.now = lambda: utc("2026-12-28 16:00")
+    line = sessions.sources.line
+    sessions.sources.others = dict.fromkeys(OTHERS, line)
+    start = prices.at(line, utc("2026-12-24 18:00"))
+    sessions.sources.tick = lambda: dict.fromkeys([prices.NASDAQ, *OTHERS.values()], start * 1.01)
+    tick = sessions.tick()
+    assert tick["move"] == pytest.approx(1)
+    assert set(tick["others"]) == set(OTHERS)
+    sessions.sources.tick = dict
+    assert sessions.tick() is None
+
+
+def test_many_viewers_ask_the_price_source_once(monkeypatch):
+    asked = []
+    monkeypatch.setattr(prices, "newest", lambda: asked.append(1) or {"a": 1.0})
+    sources = Sources()
+    assert [sources.tick() for _ in range(5)] == [{"a": 1.0}] * 5
+    assert len(asked) == 1
+
+
+def test_range_narrows_during_a_session():
+    days = pd.date_range("2026-06-01", periods=60)
+    df = pd.DataFrame({"day": 1.0, "change": 0.0}, days)
+    walk = np.random.default_rng(0).normal(size=(60, 8)).cumsum(axis=1) / 3
+    moves = pd.DataFrame(walk, days, [str(hour) for hour in range(9, 17)])
+    scores = evaluate.updates(df, moves, RULE)
+    widths = [scores[f"{hour}:00"]["Heft"]["width"] for hour in range(10, 16)]
+    assert widths == sorted(widths, reverse=True)

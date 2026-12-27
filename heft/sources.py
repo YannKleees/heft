@@ -23,7 +23,8 @@ class Sources:
 
     def __init__(self):
         """Start empty."""
-        self.lock = Lock()
+        self.lock, self.ticking = Lock(), Lock()
+        self.mids, self.asked = {}, 0
         self.loaded = {self.slow: 0, self.fast: 0}
 
     def slow(self):
@@ -33,11 +34,36 @@ class Sources:
 
     def fast(self):
         """Load prices and the newest headlines."""
-        start = pd.Timestamp.now("UTC") - pd.Timedelta(days=52)
-        self.line = prices.candles(prices.NASDAQ, "15m", start)
-        self.others = {name: prices.candles(coin, "15m", start) for name, coin in OTHERS.items()}
+        lines = {coin: self.history(coin) for coin in [prices.NASDAQ, *OTHERS.values()]}
+        self.line, self.others = lines[prices.NASDAQ], {name: lines[coin] for name, coin in OTHERS.items()}
         found = pd.concat([self.archive, news.live(self.archive["time"].iloc[-1]), news.collect()])
         self.news = found.sort_values("time").drop_duplicates(["title", "source"], ignore_index=True)
+
+    def history(self, coin):
+        """
+        Load the price of a contract until now. The last candle is still open and gets the time of this moment.
+
+        :param coin: name of the contract
+        :return: Series by time
+        """
+        now = pd.Timestamp.now("UTC")
+        line = prices.candles(coin, "15m", now - pd.Timedelta(days=52))
+        return line.set_axis(line.index.where(line.index <= now, now))
+
+    def tick(self):
+        """
+        Ask for the newest prices, at most every two seconds however many people watch.
+
+        :return: dict of prices by contract, empty when the source did not answer
+        """
+        with self.ticking:
+            if time.time() - self.asked > 1.9:
+                self.asked = time.time()
+                try:
+                    self.mids = prices.newest()
+                except (OSError, ValueError):
+                    self.mids = {}
+            return self.mids
 
     def refresh(self):
         """Load slow sources once an hour and fast ones once a minute. If one fails, keep its last answer."""

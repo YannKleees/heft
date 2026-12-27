@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from remotezip import RemoteZip
 
-from evaluate import HOURS, PAST, RECENT, usual
+from evaluate import DURING, HOURS, PAST, RECENT, usual
 from heft import forecast, market, news, prices
 from heft.desk import Desk
 from heft.sessions import SEASON
@@ -120,6 +120,19 @@ def before_opening(hourly, days):
     return pd.Series([prices.move(hourly, *market.window(day)) for day in days], days)
 
 
+def during(hourly, days):
+    """
+    Measure the move from the last close until every full hour of a session on the contract.
+
+    :param hourly: hourly price of the contract
+    :param days: session dates, short sessions are left out
+    :return: DataFrame in percent by date, one column per hour in New York
+    """
+    days = [day for day in days if market.closing(day) == market.moment(day, 16)]
+    rows = [[prices.move(hourly, market.window(day)[0], market.moment(day, hour)) for hour in range(9, 17)] for day in days]
+    return pd.DataFrame(rows, days, [str(hour) for hour in range(9, 17)])
+
+
 def main():
     """
     Read all raw sources again and save what the evaluation needs: one row per session, no headlines.
@@ -136,6 +149,10 @@ def main():
     first = hourly.index[0].tz_localize(None).normalize() + pd.Timedelta(days=5)
     days = close[max(first, pd.Timestamp("2026-06-03")):].index
     new = pd.DataFrame({"gap": before_opening(hourly, days), "change": 100 * close.pct_change().reindex(days)})
+    inside = during(hourly, days)
+    if DURING.exists():
+        inside = pd.read_csv(DURING, index_col=0, parse_dates=True).combine_first(inside)
+    inside.rename_axis("date").round(5).to_csv(DURING)
     if RECENT.exists():
         new = pd.read_csv(RECENT, index_col=0, parse_dates=True)[["gap", "change"]].combine_first(new)
     new = new.join(tones(desk, news.archive(), new.index[new.index >= SEASON]))

@@ -10,8 +10,29 @@ function between(xs, ys, x) {
   return i < 0 ? ys.at(-1) : ys[i - 1] + ((ys[i] - ys[i - 1]) * (x - xs[i - 1])) / (xs[i] - xs[i - 1]);
 }
 
-/** Measure the grid: night, forecast, the 50 possible closes and the numbers beside them. */
-function measure(svg, data) {
+/** Usual size of the move between the forecast and a moment. */
+function size(data, time) {
+  const share = (time - new Date(data.at)) / (new Date(data.closing) - new Date(data.at));
+  return between([...data.spreads.keys()], data.spreads, share * (data.spreads.length - 1));
+}
+
+/** The forecast as it was made, or narrowed by the price at a later moment. By then the news is in the price. */
+function outlook(data, time = +new Date(data.at), gap = data.gap) {
+  const made = +new Date(data.at),
+    end = +new Date(data.closing),
+    later = time > made,
+    known = later ? size(data, time) : 0;
+  const limit = (part, when = end) =>
+    gap +
+    (later ? 0 : (data.shift * (when - made)) / (end - made)) +
+    Math.sqrt(Math.max(0, size(data, when) ** 2 - known ** 2) + (later ? data.noise ** 2 : 0)) *
+      between(data.levels, data.shape, part);
+  const moves = data.levels.map(part => limit(part));
+  return { time, gap, limit, low: limit(0.1), high: limit(0.9), chance: 1 - between(moves, data.levels, 0) };
+}
+
+/** Measure the grid: the night, the session and the numbers beside them. */
+function measure(svg, data, view) {
   const width = Math.max(300, svg.clientWidth),
     height = Math.max(200, svg.clientHeight),
     small = width < 600,
@@ -19,20 +40,21 @@ function measure(svg, data) {
   const start = +new Date(data.start),
     at = +new Date(data.at),
     end = +new Date(data.closing);
-  const price = data.price.map(([time, move]) => [+new Date(time), move]),
-    known = price.concat([[at, data.gap]]).sort((a, b) => a[0] - b[0]);
-  const all = [0, ...known.map(one => one[1]), ...(small ? data.edges : data.closes.slice(1, -1)), data.result ?? 0];
+  const known = [...data.price, [data.at, data.gap], ...(data.tick ? [data.tick] : [])]
+    .map(([time, move]) => [+new Date(time), move])
+    .sort((a, b) => a[0] - b[0]);
+  const first = outlook(data),
+    reach = (first.high - first.low) / 8;
+  const all = [0, ...known.map(one => one[1]), first.low - reach, first.high + reach, view.low, view.high];
   const rows = Math.floor((height - TOP - FOOT) / cell),
     low = Math.min(...all),
     step = (Math.max(...all) - low) / (rows - 1);
   const row = move => Math.max(0, Math.min(rows - 1, Math.round((move - low) / step))),
     top = index => TOP + (rows - 1 - index) * cell;
-  const stacks = new Map();
-  data.closes.forEach(move => stacks.set(row(move), [...(stacks.get(row(move)) || []), move]));
+  const exact = move => top((move - low) / step) + cell / 2 - 1;
   const label = small ? 104 : 200,
-    pile = small ? 0 : Math.max(...[...stacks.values()].map(one => one.length)) * cell;
-  const columns = Math.floor((width - label - pile - 2 * cell) / cell),
-    night = Math.round(columns * 0.56),
+    columns = Math.floor((width - label) / cell),
+    night = Math.round(columns * 0.5),
     ahead = columns - night;
   const time = column =>
     column < night ? start + ((at - start) * column) / (night - 1) : at + ((end - at) * (column - night + 1)) / ahead;
@@ -40,33 +62,7 @@ function measure(svg, data) {
     when <= at
       ? Math.round(((when - start) / (at - start)) * (night - 1))
       : Math.min(columns - 1, night - 1 + Math.round(((when - at) / (end - at)) * ahead));
-  return {
-    width,
-    height,
-    small,
-    cell,
-    rows,
-    low,
-    step,
-    row,
-    top,
-    stacks,
-    columns,
-    night,
-    time,
-    column,
-    known,
-    at,
-    end,
-    label,
-    pile: (columns + 1) * cell,
-  };
-}
-
-/** Give the move below which a part of all possible prices lies. Share says how much of the time until the close is over. */
-function limit(data, share, part) {
-  const spread = between([...data.spreads.keys()], data.spreads, share * (data.spreads.length - 1));
-  return data.gap + data.shift * share + spread * between(data.levels, data.shape, part);
+  return { width, height, small, cell, row, top, exact, columns, night, time, column, known, at, label, first };
 }
 
 /** Rows that the price touched in one column. */
@@ -76,13 +72,13 @@ function touched(m, column) {
     inside = m.known.filter(([time]) => time > from && time <= to).map(one => one[1]);
   const latest = m.known.findLast(([time]) => time <= from),
     next = m.known.find(([time]) => time >= to);
-  if (!next) return null;
+  if (!next && !inside.length) return null;
   const edge = when => {
     const a = m.known.findLast(([time]) => time <= when) || m.known[0],
       b = m.known.find(([time]) => time >= when);
     return a[0] === b[0] ? a[1] : a[1] + ((b[1] - a[1]) * (when - a[0])) / (b[0] - a[0]);
   };
-  const moves = [...inside, ...(latest ? [edge(from)] : []), edge(to)].map(m.row);
+  const moves = [...inside, ...(latest ? [edge(from)] : []), ...(next ? [edge(to)] : [])].map(m.row);
   return [Math.min(...moves), Math.max(...moves)];
 }
 
@@ -90,15 +86,15 @@ const words = (left, y, text, more = "") => `<text x="${left}" y="${y}" ${more}>
 const price = (data, move) => Math.round(data.close * (1 + move / 100)).toLocaleString("en");
 
 /** Write the numbers beside the chart, at their height in it. They move apart when they would touch. */
-function drawNumbers(m, data, right) {
+function drawNumbers(m, data, view, right) {
   const done = data.result !== null,
     value = move => price(data, move);
-  const rise = Math.round(100 * data.chance),
+  const rise = Math.round(100 * view.chance),
     big = m.small ? 24 : 40,
     note = 18,
     number = done ? note : big;
   const marks = [
-    { move: data.edges[4], text: value(data.edges[4]), size: number, over: ["Likely close"] },
+    { move: view.high, text: value(view.high), size: number, over: ["Likely close"] },
     {
       move: 0,
       text: value(0),
@@ -107,8 +103,8 @@ function drawNumbers(m, data, right) {
       under: done ? [] : [`${100 - rise}% lower`],
     },
     {
-      move: data.edges[0],
-      text: value(data.edges[0]),
+      move: view.low,
+      text: value(view.low),
       size: number,
       under: m.small ? ["8 of 10 land", "in between"] : ["8 of 10 land in between"],
     },
@@ -120,7 +116,7 @@ function drawNumbers(m, data, right) {
             size: big,
             name: "strong",
             under: [
-              data.edges[0] <= data.result && data.result <= data.edges[4]
+              view.low <= data.result && data.result <= view.high
                 ? "Closed inside"
                 : m.small
                   ? "Outside"
@@ -174,62 +170,68 @@ function findPlace(m, edge) {
   return found && { left: found[0] === begin ? edge : found[0] * m.cell, above: found[1] > 0 };
 }
 
-/** Draw the night, the forecast and the 50 possible closes. */
-function drawChart(svg, data, picked, fresh) {
-  const m = measure(svg, data),
+/** Draw the price so far and the possible prices ahead, seen from the moment of the view. */
+function drawChart(svg, data, view, picked, fresh) {
+  const m = measure(svg, data, view),
     { cell, top } = m,
     done = data.result !== null,
-    size = cell - 2;
-  const block = (left, index, name, more = "") =>
-    `<rect x="${left}" y="${top(index)}" width="${size}" height="${size}" rx="${cell > 6 ? 1.5 : 1}" class="${name}" ${more}/>`;
+    side = cell - 2;
+  const block = (column, index, name) =>
+    `<rect x="${column * cell}" y="${top(index)}" width="${side}" height="${side}" rx="${cell > 6 ? 1.5 : 1}" class="${name}"/>`;
+  const line = (x, name) => `<line x1="${x}" x2="${x}" y1="${first}" y2="${end}" class="${name}"/>`;
+  const end = m.height - FOOT + 8,
+    first = 12,
+    edge = m.small ? 20 : 32,
+    from = Math.max(m.night, m.column(view.time) + 1);
   let night = "",
     ahead = "",
     real = "";
   for (let column = 0; column < m.columns; column++) {
+    if (column >= from) {
+      const rows = [0.1, 0.25, 0.4, 0.6, 0.75, 0.9].map(part => m.row(view.limit(part, m.time(column))));
+      for (let index = rows[0]; index <= rows[5]; index++)
+        ahead += block(
+          column,
+          index,
+          index >= rows[2] && index <= rows[3] ? "p3" : index >= rows[1] && index <= rows[4] ? "p2" : "p1",
+        );
+    }
     const rows = touched(m, column);
-    if (rows)
-      for (let index = rows[0]; index <= rows[1]; index++) {
-        if (column < m.night) night += block(column * cell, index, "", 'fill="#161616"');
-        else real += block(column * cell, index, "", 'fill="#161616"');
-      }
-    if (column < m.night) continue;
-    const share = (column - m.night + 1) / (m.columns - m.night),
-      edge = part => m.row(limit(data, share, part));
-    const within = (index, part) => edge(part) <= index && index <= edge(1 - part);
-    for (let index = edge(0.1); index <= edge(0.9); index++)
-      ahead += block(column * cell, index, within(index, 0.4) ? "p3" : within(index, 0.25) ? "p2" : "p1");
+    for (let index = rows?.[0]; index <= rows?.[1]; index++)
+      if (column < m.night) night += block(column, index, "ink");
+      else real += block(column, index, "ink");
   }
-  let pile = "";
-  if (!m.small)
-    m.stacks.forEach((moves, index) =>
-      moves.forEach((move, i) => {
-        pile += block(m.pile + i * cell, index, "", `fill="${move > 0 ? "#5e5c58" : "#b5b2ab"}"`);
-      }),
-    );
-  const end = m.height - FOOT + 8,
-    edge = m.small ? 20 : 32,
-    first = 12;
-  const zero = top(m.row(0)) + size / 2,
+  // Once the view has moved on, the range of 9:00 stays as an outline.
+  const outline = [0.1, 0.9].map(part =>
+    Array.from(
+      { length: m.columns - m.night + 1 },
+      (_, i) => `${(m.night + i) * cell - 1} ${m.exact(m.first.limit(part, m.time(m.night + i - 1))).toFixed(1)}`,
+    ).join("L"),
+  );
+  const zero = top(m.row(0)) + side / 2,
     split = m.night * cell - 1,
     open = m.column(+new Date(data.opening)) * cell - 1,
     right = m.width - m.label + (m.small ? 12 : 24);
   const found = findPlace(m, edge),
-    spot = picked ? m.column(+new Date(picked.time)) * cell + size / 2 : null;
+    spot = picked ? m.column(+new Date(picked.time)) * cell + side / 2 : null,
+    last = m.known.at(-1),
+    fixed = done || m.at >= +new Date(data.opening) - 18e5;
   svg.innerHTML = `
     ${spot === null ? "" : `<rect x="${spot - 1.5}" y="${first}" width="3" height="${end - first}" class="p3"/>`}
-    <g class="${fresh ? "ahead" : ""}">${ahead}${real}${pile}</g><g class="${fresh ? "night" : ""}">${night}</g>
-    <line x1="0" x2="${right - 12}" y1="${zero}" y2="${zero}" stroke="#161616" stroke-dasharray="1 5" stroke-width="1.6" stroke-linecap="round"/>
-    <line x1="${split}" x2="${split}" y1="${first}" y2="${end}" stroke="#161616" stroke-width="1.5"/>
-    ${words(split - 8, first + 9, done || m.at >= +new Date(data.opening) - 18e5 ? "Forecast made" : `Now ${price(data, data.gap)}`, 'text-anchor="end"')}
-    ${open - split > 12 ? `<line x1="${open}" x2="${open}" y1="${first}" y2="${end}" stroke="#8b8984"/>` : ""}
+    <g class="${fresh ? "ahead" : ""}">${ahead}${view.time > m.at ? outline.map(one => `<path d="M${one}" class="outline"/>`).join("") : ""}${real}</g>
+    <g class="${fresh ? "night" : ""}">${night}</g>
+    <line x1="0" x2="${right - 12}" y1="${zero}" y2="${zero}" class="zero"/>
+    ${line(split, "made")}${open - split > 12 ? line(open, "open") : ""}
+    ${words(split - 8, first + 9, fixed ? "Forecast made" : `Now ${price(data, data.gap)}`, 'text-anchor="end"')}
     ${open + 68 < right || !m.small ? words(open + 8, first + 9, "Opening") : ""}
-    ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${size + 6}" height="${size + 6}" rx="3" fill="#161616" stroke="#f4f3f0" stroke-width="2"/>` : ""}
+    ${data.tick ? `<circle cx="${m.column(last[0]) * cell + side / 2}" cy="${top(m.row(last[1])) + side / 2}" r="${side}" class="now"/>` : ""}
+    ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${side + 6}" height="${side + 6}" rx="3" class="result"/>` : ""}
     ${found ? words(found.left, zero + (found.above ? -10 : 20), "Last close") : ""}
-    ${drawNumbers(m, data, right)}
+    ${drawNumbers(m, data, view, right)}
     ${words(edge, m.height - 8, moment(data.start))}${words(m.columns * cell, m.height - 8, `Close, ${moment(data.closing)}`, 'text-anchor="end"')}`;
   svg.setAttribute(
     "aria-label",
-    `Nasdaq 100 since the last close at ${price(data, 0)}. Likely close ${price(data, data.edges[0])} to ${price(data, data.edges[4])}. ${Math.round(100 * data.chance)} of 100 possible closes are higher.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,
+    `Nasdaq 100 since the last close at ${price(data, 0)}. Likely close ${price(data, view.low)} to ${price(data, view.high)}. The chance of a higher close is ${Math.round(100 * view.chance)}%.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,
   );
   return m;
 }
