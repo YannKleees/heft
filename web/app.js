@@ -64,7 +64,7 @@ function drawStatus() {
     new Date(data.closing) < now
       ? "Waiting for the official close"
       : now - heard > 15000
-        ? `${next}. No live price at the moment`
+        ? `${next}. No live price, last one from ${moment(data.tick?.[0] ?? data.price.at(-1)[0])}`
         : `${price(data, live.move)} now. ${next}`;
 }
 

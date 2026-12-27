@@ -6,26 +6,31 @@ const source = (() => {
   let home = null,
     contracts = null;
 
-  const read = async address => {
-    const reply = await fetch(address, { cache: "no-cache" });
+  const read = async (address, seconds = 15) => {
+    const reply = await fetch(address, { cache: "no-cache", signal: AbortSignal.timeout(1000 * seconds) });
     if (!reply.ok) throw new Error(address);
     return reply.json();
   };
 
-  /** Ask Hyperliquid for prices of the contracts. */
+  /** Ask Hyperliquid for prices of the contracts. Some networks block it, then there is no answer. */
   async function hyperliquid(question) {
-    const reply = await fetch("https://api.hyperliquid.xyz/info", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(question),
-    });
-    return reply.json();
+    try {
+      const reply = await fetch("https://api.hyperliquid.xyz/info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(question),
+        signal: AbortSignal.timeout(6000),
+      });
+      return reply.ok ? await reply.json() : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Read the saved record from the place with the newest forecasts. */
   async function record() {
     if (home === null) {
-      const found = await Promise.all(HOMES.map(one => read(`${one}data/record.json`).catch(() => null)));
+      const found = await Promise.all(HOMES.map(one => read(`${one}data/record.json`, one ? 4 : 15).catch(() => null)));
       const best = found.reduce(
         (best, one, i) => (one && (!found[best] || one.exported > found[best].exported) ? i : best),
         0,
@@ -47,6 +52,7 @@ const source = (() => {
       type: "candleSnapshot",
       req: { coin, interval: "15m", startTime: +new Date(data.start), endTime: +new Date(data.closing) },
     });
+    if (!bars?.length) return data;
     data.price = [
       [data.start, 0],
       ...bars.map(bar => [iso(Math.min(bar.T + 1, Date.now())), 100 * (bar.c / start - 1)]),
@@ -62,7 +68,7 @@ const source = (() => {
   function listen(heard) {
     setInterval(async () => {
       if (!contracts || document.hidden) return;
-      const mids = await hyperliquid({ type: "allMids", dex: "xyz" }).catch(() => null);
+      const mids = await hyperliquid({ type: "allMids", dex: "xyz" });
       if (!mids) return;
       const moves = Object.entries(contracts).map(([name, [coin, start]]) => [name, 100 * (mids[coin] / start - 1)]);
       const { "Nasdaq 100": move, ...others } = Object.fromEntries(moves);
