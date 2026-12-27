@@ -1,9 +1,12 @@
 """Checks of the rules that the forecast and the web page rely on."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
 
+import evaluate
 from heft import forecast, market, news, prices
 from heft.desk import Desk
 from heft.tone import words
@@ -68,3 +71,20 @@ def test_news_after_the_cutoff_is_ignored():
 
 def test_feed_text_is_cleaned():
     assert news.words_only("<b>S&amp;P 500</b>\n rises") == "S&P 500 rises"
+
+
+def test_simple_ranges_are_scored_fairly():
+    days = pd.date_range("2026-01-01", periods=10)
+    df = pd.DataFrame({"gap": 0.0, "change": [0.5] * 8 + [2.0, -3.0], "day": 1.0}, days)
+    said = pd.DataFrame({"low": -1.0, "high": 1.0, "inner low": -0.4, "inner high": 0.4}, days)
+    scores = evaluate.ranges(df, said, (-3, 3))
+    assert scores["Heft"]["inside"][0] == 0.8
+    assert scores["Heft"]["penalty"][0] == pytest.approx(2 + 10 * (1 + 2) / 10)
+    assert scores["same range every day"]["penalty"][0] == 6
+
+
+def test_published_numbers_match_the_saved_sessions():
+    saved = json.loads(evaluate.OUT.read_text())["range"]
+    for name, path in (("2010 to 2020", evaluate.PAST), ("2026", evaluate.RECENT)):
+        df = pd.read_csv(path, index_col=0, parse_dates=True)
+        assert saved[name]["sessions"] == len(df["2010":])

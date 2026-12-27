@@ -1,6 +1,6 @@
 # Heft
 
-Heft does the morning routine of a market desk: it shows where the Nasdaq 100 will probably close today, how sure that is and which news moved the price overnight.
+Where will the Nasdaq 100 close today? Heft answers with an honest range instead of a promise, before the market opens.
 
 ![The dashboard on 24 December 2026](figures/dashboard.png)
 
@@ -9,6 +9,12 @@ Heft does the morning routine of a market desk: it shows where the Nasdaq 100 wi
 Before the New York market opens, professionals check the overnight price, the news, the economic calendar and how far prices usually move. Then they write down an expected range and review it after the close. Private investors see the same facts as loose headlines, without a sense of scale: is this move large, and what can still happen today?
 
 Heft is made for private investors and students. It puts that routine on one screen and scores itself every day.
+
+## What we found
+
+1. **The range works.** Heft's "8 of 10" range held 81% of closes in 2026. The usual range from the volatility index is a third wider and held 95%, so it says too little.
+2. **The direction is nothing special.** Heft is no better than expecting the overnight move to last.
+3. **News explains, it does not predict.** Once the overnight price is known, headlines add nothing we could measure. Heft still shows them, with the price move before and after each story.
 
 ## Run it
 
@@ -22,73 +28,83 @@ python app.py
 Open http://localhost:8000. The first start downloads about 120 MB of models and news.
 
 ```
-python -m pytest     # tests
-python evaluate.py   # learns the rule again and repeats the evaluation, about 6 minutes plus a 580 MB download
+python -m pytest               # tests
+python evaluate.py             # learns and tests again from the saved sessions, seconds
+python evaluate.py --rebuild   # reads all raw sources again, about 8 minutes and 580 MB
 ```
+
+`data` holds one row per session and no headlines, because the price source deletes old prices. Without it nobody could repeat the 2026 test later.
 
 ## From the real routine to the screen
 
-We read day reports of a rates analyst, an equities associate, a strategist and a former pit trader, two published morning notes and a field study of a trading room. No single person does all of this, but these steps came up again and again.
+We read day reports of traders and strategists, published morning notes and broker guides. No single person does all of this, but these steps came up again and again.
 
-| Step | Source | On the screen |
+| Step | Example | On the screen |
 | --- | --- | --- |
-| What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black line, other markets below |
-| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | Dots for stories, diamonds for scheduled US data |
-| How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink range |
+| What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, other markets |
+| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | News table, scheduled US data in the title |
+| How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink blocks |
 | What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Black card |
 | Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Track record |
-
-The forecast is a fan because a [Bank of England study](https://www.bankofengland.co.uk/-/media/boe/files/working-paper/2026/anchors-aweigh-the-effect-of-communicating-forecast-uncertainty.pdf) found that people understand uncertainty far better from it than from a single number.
 
 ## How it works
 
 1. **Price.** A contract on the Nasdaq 100 trades day and night on Hyperliquid. Its move since the last close is the middle of the forecast.
-2. **Range.** The volatility index VXN says how far the market expects to move. The shape of the range comes from thousands of real sessions from 2007 to 2020. It widens hour by hour, as much as prices usually move in that hour.
-3. **News.** Heft collects headlines from ten publisher feeds every minute and fills gaps from an archive. A language model merges copies of the same story, a second one judges the tone. The average tone shifts the forecast slightly.
-4. **Lock.** At 9:00 in New York, 30 minutes before the opening, the forecast is fixed. After the close it is scored.
+2. **Range.** The volatility index VXN says how far the market expects to move. The shape of the range comes from real sessions from 2007 to 2020. How fast it widens during the night comes from hourly prices from June to 10 November 2026.
+3. **News.** Heft collects headlines from ten publisher feeds every minute and fills gaps from an archive. One language model merges copies of the same story, a second one and a word list judge the tone. The average tone shifts the forecast by a small learned weight.
+4. **Lock.** At 9:00 in New York, 30 minutes before the opening, the forecast is fixed and written to `data/live.json` if Heft is running. It is never changed afterwards.
 
 | Design choice | Reason |
 | --- | --- |
-| Range first, direction second | The range can be tested and holds. The direction stays uncertain. |
-| News gets a small weight | The weight was learned from the data. A larger one would look better and be wrong. |
-| One set of numbers for range and chance | The chart and the percentage can never contradict each other. |
-| Price change after each story | It shows whether the market reacted. It does not prove that the story was the cause. |
+| Blocks instead of a line | People judge chances better from things they can count ([Kay et al. 2016](https://vis.mit.edu/classes/6.859/readings/pdfs/Kay-WhenishIsMyBus.pdf), [Fernandes et al. 2018](https://idl.uw.edu/papers/uncertainty-bus)). The 50 blocks at the end are 50 equally likely closes. |
+| Range first, direction second | The range can be tested and holds. The direction only repeats the night. |
+| News gets a small weight | It was learned from the data, and even that weight is not certain to differ from zero. |
+| Price before and after each story | Prices often move before the headline. Neither number proves that the story was the cause. |
 
 ## Results
 
-The rule was learned only from earlier years. The 2026 sessions were never used to learn the range or the weight of news. Brackets are 95% bootstrap intervals.
+Every forecast uses only what was known at 9:00 in New York. For 2010 to 2020 each year was forecast with a rule learned from earlier years. For 2026 the rule comes from 2007 to 2020. Brackets are 95% bootstrap intervals.
 
-| | 2010 to 2020 | June to December 2026 |
+**Range.** It should hold 80% of closes. The penalty is the width plus ten times every miss (Winkler score), lower is better.
+
+| | 2010 to 2020, inside | Penalty | 2026, inside | Penalty |
+| --- | --- | --- | --- | --- |
+| **Heft** | 82.7% [81.2, 84.1] | **3.07** | 80.7% [74.3, 87.1] | **4.17** |
+| Volatility index as it is | 93.5% | 3.47 | 95.0% | 4.74 |
+| Same range every day | 87.9% | 3.56 | 76.4% | 4.41 |
+
+These are 2,619 and 140 sessions, 8 June to 24 December 2026. Heft's penalty is clearly lower in the long test. In 2026 it saves 0.57 [0.20, 0.90] against the volatility index and 0.24 [0.00, 0.52] against the same range every day.
+
+**Direction**
+
+| Right | 2010 to 2020 | 2026 |
 | --- | --- | --- |
-| Sessions | 371 | 143 |
-| Closes inside the 8 of 10 range | 84.9% | 80.4% |
-| Closes inside the 5 of 10 range | 53.4% | 53.1% |
-| Direction right | 65.0% [59.8, 70.1] | 74.1% [66.4, 81.1] |
-| Baseline: always up | 51.5% | 49.0% |
-| Brier score, lower is better | 0.2123 | 0.1578 |
-| Brier score of the baseline | 0.2498 | 0.2499 |
+| Heft | 69.1% [67.3, 70.9] | 74.3% [67.1, 81.4] |
+| Same as the overnight move | 69.3% | 76.4% |
+| Always up | 55.6% | 50.0% |
 
-Does the news help? The same sessions with and without it:
+**News.** Change of the Brier score when news is added, below 0 is better:
 
-| | 2010 to 2020 | 10 Nov to 24 Dec 2026 |
+| | Sessions with news | Change |
 | --- | --- | --- |
-| Sessions | 371 | 32 |
-| Direction right, price and news | 65.0% | 71.9% |
-| Direction right, price only | 64.4% | 71.9% |
-| Brier score, price and news | 0.2123 | 0.1640 |
-| Brier score, price only | 0.2124 | 0.1656 |
+| 2010 to 2020 | 371 | -0.0002 [-0.0020, 0.0017] |
+| 10 November to 24 December 2026 | 32 | -0.0016 [-0.0058, 0.0023] |
 
-Not measurably. By 9:00 the price already contains the news. Heft therefore uses news mainly to explain the night. For 2010 to 2020 the opening price of the fund QQQ stands in for the price before the opening. All numbers are in [`figures/results.json`](figures/results.json).
+The news sample is thin: only 371 of the 2,619 older sessions have three or more stories, and hardly any after 2016. For the older years the opening price of the fund QQQ stands in for the price at 9:00. All numbers are in [`figures/results.json`](figures/results.json).
+
+**What research says.** [Lopez-Lira and Tang](https://arxiv.org/abs/2304.07619) find that large language models read the first reaction of single stocks well, but that this reaction cannot be traded and the rest fades as more people use such models. [Boudoukh et al.](https://doi.org/10.1093/rfs/hhy083) find that news explains about half of the overnight swings that are specific to a company. [Glasserman and Mamaysky](https://doi.org/10.1017/S0022109019000127) find that unusual bad news predicts how much prices swing, but not news about the market as a whole. All three fit what we see.
+
+**Tried and left out.** A wider range on Fed days, after bad news or after large overnight moves gained less than half a percent or nothing on unseen sessions. Sorting news by topic was right 72% of the time, but no topic was reliably followed by larger moves. These side tests are not part of `evaluate.py`.
 
 ## Limitations and risks
 
-1. **No way to make money.** The direction is often right because the market has already moved. That move is in the price at the opening. We did not test trading or costs.
-2. **The range can fail for weeks.** In the 32 sessions up to 24 December only 23 closes, 72%, fell inside the 8 of 10 range.
-3. **Forecasts made long before 9:00 are not tested.** The wider range at night and on weekends rests on the usual movement of each hour.
-4. **The track record is a replay.** Each forecast uses only what was known at 9:00, but it was calculated later.
+1. **No way to make money.** The overnight move is already in the price at the opening. We did not test trading or costs.
+2. **The range can fail for weeks.** In the 32 sessions up to 24 December only 23 closes, 72%, fell inside.
+3. **Forecasts made long before 9:00 are not tested.** Neither is the exact widening during the night and on weekends.
+4. **The track record starts as a replay.** Those forecasts use only what was known at 9:00, but were calculated later. Forecasts written down in advance are marked in the data.
 5. **It misreads headlines.** Irony and mixed news confuse the tone. It does not know which story is important.
-6. **The night price comes from one young exchange.** It matched Nasdaq futures closely in a check (correlation 0.997), but it can drift, above all on weekends.
-7. **It depends on free sources.** Feeds show only the latest headlines, so nights when Heft was off rely on the archive. The calendar covers the current week only.
+6. **The night price comes from one young exchange.** It can drift from Nasdaq futures, above all on weekends.
+7. **It depends on free sources.** Feeds show only the latest headlines, so nights when Heft was off rely on the archive. The calendar covers the current week only. Without the archive a first start fails.
 
 Heft is an experiment, not investment advice.
 
@@ -101,13 +117,13 @@ Heft is an experiment, not investment advice.
 | Feeds of MarketWatch, Wall Street Journal, Financial Times, Seeking Alpha, Business Insider, New York Times, BBC, Fortune and the Federal Reserve | Headlines | Belong to the publishers. Only time, title and link are read |
 | [TigZig news archive](https://huggingface.co/datasets/amarharolikar/financial-news-headlines-daily) and API by Amar Harolikar | Headlines since November 2026 | Belong to the publishers |
 | [Forex Factory](https://www.forexfactory.com/calendar) weekly export | Scheduled US data | Public export |
-| [FNSPID](https://huggingface.co/datasets/Zihan1004/FNSPID) by Dong, Fan and Peng | Headlines and QQQ prices until 2020 | CC BY-NC 4.0 |
+| [FNSPID](https://huggingface.co/datasets/Zihan1004/FNSPID) by Dong, Fan and Peng | Headlines and QQQ prices until 2020, `data/past.csv` is derived from it | CC BY-NC 4.0 |
 | [DistilRoBERTa financial news](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) by Manuel Romero, [converted](https://huggingface.co/Xenova/distilroberta-finetuned-financial-news-sentiment-analysis) by Xenova | Tone | Apache 2.0 |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish | Merging stories | MIT |
-| [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu | Font | OFL 1.1 |
+| [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu, [Geist Mono](https://github.com/vercel/geist-font) by Vercel | Fonts | OFL 1.1 |
 
 Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshot, no headlines are stored in this repository.
 
-Libraries: FastAPI, uvicorn, pandas, NumPy, scikit-learn, ONNX Runtime, Tokenizers, model2vec, huggingface_hub, remotezip, pytest.
+Libraries: FastAPI, uvicorn, pandas, PyArrow, NumPy, ONNX Runtime, Tokenizers, model2vec, huggingface_hub, remotezip, pytest.
 
 Made by Yann Klees with an AI coding assistant.

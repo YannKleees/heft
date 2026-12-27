@@ -1,8 +1,12 @@
-"""Learn the forecast from 2007 to 2020, then test it year by year and on 2026."""
+"""Learn the forecast from 2007 to 2020, then test it year by year and on 2026.
+
+``python evaluate.py`` works from the saved sessions in ``data``. Add ``--rebuild`` to read all raw sources again.
+"""
 
 import io
 import json
 import re
+import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -10,7 +14,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from remotezip import RemoteZip
-from sklearn.metrics import brier_score_loss, roc_auc_score
 
 from heft import forecast, market, news, prices
 from heft.desk import Desk
@@ -21,7 +24,8 @@ SIZE, PARTS, CHUNK = 5_731_397_037, 72, 8_000_000
 ROW = re.compile(r'\n(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?: UTC)?,("(?:[^"]|"")*"|[^,\n]*),')
 OUT = Path("figures/results.json")
 SEASON = "2026-11-10"  # the news archive is complete from here on
-LAST = "2026-12-24"
+DATA = Path("data")
+PAST, RECENT, HOURS = DATA / "past.csv", DATA / "recent.csv", DATA / "hours.json"
 
 
 def part(number):
@@ -80,24 +84,70 @@ def fund():
     }).dropna()
 
 
-def tones(desk, headlines, days, name):
+def tones(desk, headlines, days):
     """
     Give every session the mean tone of its overnight stories.
 
     :param desk: the news desk
     :param headlines: DataFrame of headlines
     :param days: session dates
-    :param name: name of the local copy, because judging the history takes minutes
-    :return: DataFrame by date with tone and stories
+    :return: DataFrame by date with tone, 0 when there are too few stories, and stories
     """
-    path = news.CACHE / f"{name}.parquet"
-    if not path.exists():
-        rows = []
-        for day in days:
-            each = desk.night(headlines, day).groupby("story")["tone"].mean()
-            rows.append((day, each.mean() if len(each) >= forecast.FEWEST else 0.0, len(each)))
-        pd.DataFrame(rows, columns=["day", "tone", "stories"]).set_index("day").to_parquet(path)
-    return pd.read_parquet(path)
+    rows = []
+    for day in days:
+        each = desk.night(headlines, day).groupby("story")["tone"].mean()
+        rows.append((each.mean() if len(each) >= forecast.FEWEST else 0.0, len(each)))
+    return pd.DataFrame(rows, columns=["tone", "stories"], index=days)
+
+
+def overnight(hourly, fear):
+    """
+    Measure how much the price moves in each hour, compared with a usual session.
+
+    :param hourly: hourly price of the Nasdaq contract
+    :param fear: VXN by date
+    :return: list of squared moves, one per class of forecast.hour, where 9:00 to 16:00 adds up to 1
+    """
+    moves = 100 * np.log(hourly / hourly.shift()).dropna()
+    days = moves.index.tz_convert(market.ZONE).tz_localize(None).normalize()
+    squared = (moves / usual(fear, days.unique()).reindex(days).to_numpy()) ** 2
+    each = squared.clip(upper=squared.quantile(0.995)).groupby(forecast.hour(moves.index - pd.Timedelta(hours=1))).mean()
+    each = each.reindex(range(25)).ffill()
+    return (each / each.loc[9:15].sum()).round(5).tolist()
+
+
+def before_opening(hourly, days):
+    """
+    Measure the move from the last close until 9:00 in New York on the contract.
+
+    :param hourly: hourly price of the contract
+    :param days: session dates
+    :return: Series in percent by date
+    """
+    windows = [market.window(day) for day in days]
+    return pd.Series([100 * (prices.at(hourly, end) / prices.at(hourly, start) - 1) for start, end in windows], days)
+
+
+def rebuild():
+    """
+    Read all raw sources again and save what the evaluation needs: one row per session, no headlines.
+
+    The price source drops old candles, so 2026 sessions that were saved before are kept.
+    """
+    desk, fear, close = Desk(), prices.official("VXNCLS"), prices.official("NASDAQ100")
+    past = fund()["2007":"2020-05"]
+    past.join(tones(desk, history(), past.index)).round(5).to_csv(PAST)
+    start = pd.Timestamp("2026-06-01", tz="UTC")
+    hourly = prices.candles(prices.NASDAQ, "1h", start)
+    if not HOURS.exists():
+        HOURS.write_text(json.dumps(overnight(hourly[:SEASON], fear)) + "\n")
+    first = hourly.index[0].tz_localize(None).normalize() + pd.Timedelta(days=5)
+    days = close[max(first, pd.Timestamp("2026-06-03")):].index
+    new = pd.DataFrame({"gap": before_opening(hourly, days), "change": 100 * close.pct_change().reindex(days)})
+    new = new.join(tones(desk, news.archive(), days[days >= SEASON]))
+    if RECENT.exists():
+        new = pd.read_csv(RECENT, index_col=0, parse_dates=True).combine_first(new)
+    new.rename_axis("date").round(5).to_csv(RECENT)
 
 
 def usual(fear, days):
@@ -111,136 +161,157 @@ def usual(fear, days):
     return (fear.reindex(fear.index.union(days)).shift().ffill() / np.sqrt(252)).reindex(days)
 
 
+def load(path, fear, hours):
+    """
+    Read saved sessions and add how far prices usually move from 9:00 until the close.
+
+    :param path: file written by :func:`rebuild`
+    :param fear: VXN by date
+    :param hours: usual squared move of each hour
+    :return: DataFrame by date
+    """
+    df = pd.read_csv(path, index_col=0, parse_dates=True)
+    df["day"] = usual(fear, df.index)
+    ends = [(market.window(day)[1], market.closing(day)) for day in df.index]
+    df["usual"] = df["day"] * [forecast.width(start, [end], {"hours": hours})[0] for start, end in ends]
+    df["told"] = df["stories"].fillna(0) >= forecast.FEWEST
+    df["tone"] = df["tone"].where(df["told"], 0)
+    return df
+
+
 def learn(df, hours):
     """
     Learn how strongly news counts and how far closes scatter around the forecast.
 
-    :param df: past sessions with tone, stories, rest and usual
+    :param df: past sessions
     :param hours: usual squared move of each hour
     :return: rule for heft.forecast
     """
-    told = df[df["stories"] >= forecast.FEWEST]
-    effect = float(np.polyfit(told["tone"], told["rest"], 1)[0])
+    effect = float(np.polyfit(df["tone"][df["told"]], df["rest"][df["told"]], 1)[0])
     levels = np.linspace(0.01, 0.99, 99)
     shape = ((df["rest"] - effect * df["tone"]) / df["usual"]).quantile(levels)
     return {"news": round(effect, 4), "hours": hours, "levels": levels.round(2).tolist(), "shape": shape.round(4).tolist()}
-
-
-def overnight(hourly, fear):
-    """
-    Measure how much the price moves in each hour, compared with a usual session.
-
-    :param hourly: hourly price of the Nasdaq contract
-    :param fear: VXN by date
-    :return: list of squared moves, one per class of forecast.hour, where 9:00 to 16:00 adds up to 1
-    """
-    moves = 100 * np.log(hourly / hourly.shift()).dropna()
-    days = moves.index.tz_convert(market.ZONE).tz_localize(None).normalize()
-    size = usual(fear, days.unique()).reindex(days).to_numpy()
-    squared = (moves / size) ** 2
-    each = squared.clip(upper=squared.quantile(0.995)).groupby(forecast.hour(moves.index - pd.Timedelta(hours=1))).mean()
-    each = each.reindex(range(25)).ffill()
-    return (each / each.loc[9:15].sum()).round(5).tolist()
 
 
 def apply(df, rule, use=1):
     """
     Forecast sessions with a learned rule.
 
-    :param df: sessions with gap, tone and usual
+    :param df: sessions
     :param rule: learned rule
     :param use: 0 to leave the news out
-    :return: tuple of chances of a higher close and the edges of the ranges
+    :return: DataFrame by date with the chance of a higher close and the edges of the range, low and high
     """
-    middle = df["gap"] + use * rule["news"] * df["tone"].where(df["stories"] >= forecast.FEWEST, 0)
+    middle = df["gap"] + use * rule["news"] * df["tone"]
     pairs = list(zip(middle, df["usual"], strict=True))
-    return np.array([forecast.chance(*one, rule) for one in pairs]), np.array([forecast.edges(*one, rule) for one in pairs])
+    edges = np.array([forecast.edges(*one, rule) for one in pairs])
+    return pd.DataFrame({
+        "chance": [forecast.chance(*one, rule) for one in pairs], "low": edges[:, 0], "high": edges[:, 4],
+        "inner low": edges[:, 1], "inner high": edges[:, 3],
+    }, df.index)
 
 
-def score(df, chance, edges, seed=0):
+def interval(values, rng):
     """
-    Judge forecasts against what happened.
+    Estimate how sure a mean is by drawing sessions again and again.
 
-    :param df: sessions with change
-    :param chance: forecast chances of a higher close
-    :param edges: forecast ranges
-    :param seed: random seed of the bootstrap
+    :param values: one number per session
+    :param rng: random generator
+    :return: list with the mean and its 95% interval
+    """
+    values = np.asarray(values, float)
+    means = [values[rng.integers(len(values), size=len(values))].mean() for _ in range(4000)]
+    return np.round([values.mean(), *np.quantile(means, [0.025, 0.975])], 4).tolist()
+
+
+def direction(df, said):
+    """
+    Compare the forecast direction with two simple rules.
+
+    :param df: sessions
+    :param said: result of :func:`apply`
     :return: dict of scores
     """
-    rose, change = (df["change"] > 0).to_numpy(), df["change"].to_numpy()
-    rng = np.random.default_rng(seed)
-    draws = [rng.integers(len(rose), size=len(rose)) for _ in range(2000)]
-    right = (chance > 0.5) == rose
-    between = lambda low, high: round(float(((edges[:, low] <= change) & (change <= edges[:, high])).mean()), 3)
+    rng, rose = np.random.default_rng(0), df["change"] > 0
     return {
-        "sessions": len(rose), "right": round(float(right.mean()), 3),
-        "right interval": np.quantile([right[i].mean() for i in draws], [0.025, 0.975]).round(3).tolist(),
-        "always up right": round(float(rose.mean()), 3),
-        "AUC": round(float(roc_auc_score(rose, chance)), 3),
-        "Brier": round(float(brier_score_loss(rose, chance)), 4),
-        "Brier of always the usual chance": round(float(brier_score_loss(rose, np.full(len(rose), rose.mean()))), 4),
-        "closes in the 5 of 10 range": between(1, 3), "closes in the 8 of 10 range": between(0, 4),
-        "mean width of the 8 of 10 range": round(float((edges[:, 4] - edges[:, 0]).mean()), 2),
+        "sessions": len(df), "right": interval((said["chance"] > 0.5) == rose, rng),
+        "right, same as the overnight move": interval((df["gap"] > 0) == rose, rng),
+        "right, always up": interval(rose, rng), "Brier": interval((said["chance"] - rose) ** 2, rng),
     }
 
 
-def before_opening(hourly, close, days):
+def ranges(df, said, plain):
     """
-    Measure the move from the last close until 9:00 in New York on the contract.
+    Compare the 8 of 10 range with two simple ranges around the price at 9:00.
 
-    :param hourly: hourly price of the contract
-    :param close: official close of the Nasdaq 100
-    :param days: session dates
-    :return: DataFrame by date with gap and change in percent
+    The penalty is the width of the range plus ten times the distance of every close outside it (Winkler score).
+
+    :param df: sessions
+    :param said: result of :func:`apply`
+    :param plain: pair of moves after 9:00 that held 8 of 10 past sessions, the same every day
+    :return: dict of scores
     """
-    rows = []
-    for day in days:
-        start, end = market.window(day)
-        rows.append((day, 100 * (prices.at(hourly, end) / prices.at(hourly, start) - 1)))
-    df = pd.DataFrame(rows, columns=["day", "gap"]).set_index("day")
-    return df.assign(change=(100 * close.pct_change()).reindex(df.index)).dropna()
+    rng, change = np.random.default_rng(0), df["change"]
+    options = {
+        "Heft": (said["low"], said["high"]),
+        "volatility index as it is": (df["gap"] - 1.2816 * df["day"], df["gap"] + 1.2816 * df["day"]),
+        "same range every day": (df["gap"] + plain[0], df["gap"] + plain[1]),
+    }
+    out, penalties = {}, {}
+    for name, (low, high) in options.items():
+        miss = (low - change).clip(lower=0) + (change - high).clip(lower=0)
+        penalties[name] = high - low + 10 * miss
+        out[name] = {
+            "inside": interval(miss == 0, rng), "width": round(float((high - low).mean()), 3),
+            "penalty": interval(penalties[name], rng),
+        }
+        if name != "Heft":
+            out[name]["penalty saved by Heft"] = interval(penalties[name] - penalties["Heft"], rng)
+    out["Heft"]["inside the 5 of 10 range"] = interval(change.between(said["inner low"], said["inner high"]), rng)
+    return out
 
 
 def main():
     """Learn the rule, test it and save both."""
-    desk, close, fear = Desk(), prices.official("NASDAQ100"), prices.official("VXNCLS")
-    hourly = prices.candles(prices.NASDAQ, "1h", pd.Timestamp("2026-06-01", tz="UTC"))
-    hours = overnight(hourly[:SEASON], fear)
+    hours, fear = json.loads(HOURS.read_text()), prices.official("VXNCLS")
+    past, recent = (load(path, fear, hours) for path in (PAST, RECENT))
+    rule, rng = learn(past, hours), np.random.default_rng(0)
 
-    past = fund()["2007":"2020-05"]
-    past = past.join(tones(desk, history(), past.index, "tones"))
-    past["usual"] = usual(fear, past.index)
-    rule = learn(past, hours)
-    tests = []
+    full, plain, same = [], [], []
     for year in range(2010, 2021):
-        yearly, test = learn(past[past.index.year < year], hours), past[past.index.year == year]
-        tests.append((test, apply(test, yearly), apply(test, yearly, use=0)))
-    tested = pd.concat([test for test, _, _ in tests])
-    told = (tested["stories"] >= forecast.FEWEST).to_numpy()
-    full, plain = ([np.concatenate([one[k][i] for one in tests]) for i in (0, 1)] for k in (1, 2))
+        train, test = past[past.index.year < year], past[past.index.year == year]
+        yearly = learn(train, hours)
+        full.append(apply(test, yearly))
+        plain.append(apply(test, yearly, use=0))
+        same.append(pd.DataFrame([train["rest"].quantile([0.1, 0.9]).tolist()] * len(test), test.index))
+    full, plain, same = (pd.concat(one) for one in (full, plain, same))
+    old = past.loc[full.index]
+    now = apply(recent, rule)
+    season = recent[recent["told"]]
 
-    days = close["2026-06-03":LAST].index
-    recent = before_opening(hourly, close, days).assign(tone=0.0, stories=0)
-    recent["usual"] = usual(fear, recent.index)
-    season = recent[SEASON:].drop(columns=["tone", "stories"])
-    season = season.join(tones(desk, news.archive(), season.index, "season"))
+    def effect(df, use, leave):
+        rose = df["change"] > 0
+        return interval((use["chance"] - rose) ** 2 - (leave["chance"] - rose) ** 2, rng)
 
+    told = old["told"]
     res = {
-        "2010 to 2020, year by year": {
-            "price and news": score(tested[told], full[0][told], full[1][told]),
-            "price only": score(tested[told], plain[0][told], plain[1][told]),
+        "range": {
+            "2010 to 2020": ranges(old, full, (same[0], same[1])) | {"sessions": len(old)},
+            "2026": ranges(recent, now, past["rest"].quantile([0.1, 0.9]).tolist()) | {"sessions": len(recent)},
         },
-        "June to December 2026, price only": score(recent, *apply(recent, rule)),
-        "10 November to 24 December 2026": {
-            "price and news": score(season, *apply(season, rule)), "price only": score(season, *apply(season, rule, use=0)),
+        "direction": {"2010 to 2020": direction(old, full), "2026": direction(recent, now)},
+        "change of the Brier score by news, below 0 is better": {
+            "2010 to 2020": {"sessions": int(told.sum()), "change": effect(old[told], full[told], plain[told])},
+            "2026": {"sessions": len(season), "change": effect(season, now.loc[season.index], apply(season, rule, use=0))},
         },
-        "usual shift by news in percent": round(float((rule["news"] * season["tone"]).abs().mean()), 3),
+        "sessions from": f"{recent.index[0]:%Y-%m-%d}", "sessions until": f"{recent.index[-1]:%Y-%m-%d}",
     }
-    (news.CACHE / "record.json").unlink(missing_ok=True)
     forecast.RULE.write_text(json.dumps(rule) + "\n")
     OUT.write_text(json.dumps(res, indent=2) + "\n")
-    print(json.dumps(res | {"news": rule["news"], "hours": hours}, indent=1))
+    print(json.dumps(res, indent=1))
 
 
 if __name__ == "__main__":
+    if "--rebuild" in sys.argv:
+        rebuild()
     main()

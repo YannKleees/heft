@@ -28,6 +28,9 @@ class Exchange(AbstractHolidayCalendar):
     ]
 
 
+DAYS = pd.offsets.CustomBusinessDay(calendar=Exchange())
+
+
 def sessions(start, end):
     """
     List the trading days between two dates.
@@ -36,8 +39,7 @@ def sessions(start, end):
     :param end: last date
     :return: DatetimeIndex
     """
-    days = pd.offsets.CustomBusinessDay(calendar=Exchange())
-    return pd.date_range(start, end, freq=days)
+    return pd.date_range(start, end, freq=DAYS)
 
 
 def closing(day):

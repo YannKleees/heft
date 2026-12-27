@@ -3,7 +3,7 @@
 import numpy as np
 from model2vec import StaticModel
 
-SAME = 0.686  # similarity above which two headlines count as one story, tuned on GDELT news
+SAME = 0.686  # similarity above which two headlines count as one story, tuned on a small sample of GDELT news
 
 
 class Stories:

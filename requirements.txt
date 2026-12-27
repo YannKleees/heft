@@ -1,13 +1,1 @@
-fastapi
-httpx
-huggingface_hub
-model2vec
-numpy
-onnxruntime
-pandas
-pyarrow
-pytest
-remotezip
-scikit-learn
-tokenizers
-uvicorn
+

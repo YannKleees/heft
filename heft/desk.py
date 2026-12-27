@@ -4,7 +4,7 @@ import numpy as np
 
 from heft import market
 from heft.stories import Stories
-from heft.tone import Tone, words
+from heft.tone import Tone
 
 
 class Desk:
@@ -28,14 +28,3 @@ class Desk:
         if not titles:
             return seen.assign(tone=np.zeros(0), story=0)
         return seen.assign(tone=self.tone(titles), story=self.stories(titles))
-
-
-def reasons(title):
-    """
-    Name the words that made a headline point up or down.
-
-    :param title: headline
-    :return: list of words
-    """
-    up, down = words(title)
-    return list(dict.fromkeys(word.lower() for word in up + down))

@@ -5,7 +5,7 @@ import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 
 import numpy as np
 import pandas as pd
@@ -14,10 +14,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from heft import agenda, forecast, market, news, prices
-from heft.desk import Desk, reasons
+from heft.desk import Desk
 
 ROOT = Path(__file__).parent
-RECORD = news.CACHE / "record.json"
+RECORD = news.CACHE / "record.json"  # replayed forecasts, can be calculated again
+LIVE = ROOT / "data/live.json"  # forecasts written down before the opening, never changed
 SEASON = pd.Timestamp("2026-11-10")  # the news archive is complete from here on
 SHARES = r"stock|shares|wall st|nasdaq|s&p|dow\b|equities"  # not oil or gas futures
 OTHERS = {
@@ -47,26 +48,58 @@ def stamp(when):
     return f"{when:%Y-%m-%dT%H:%M:%SZ}"
 
 
+def slow():
+    """
+    Load the sources that change at most once a day.
+
+    :return: dict for the state
+    """
+    return {
+        "archive": news.archive(), "close": prices.official("NASDAQ100"), "fear": prices.official("VXNCLS"),
+        "agenda": agenda.refresh(),
+    }
+
+
+def fast():
+    """
+    Load prices and the newest headlines.
+
+    :return: dict for the state
+    """
+    start = now() - pd.Timedelta(days=52)
+    coins = {"Nasdaq 100": prices.NASDAQ} | OTHERS
+    fresh = news.live(state["archive"]["time"].iloc[-1])
+    both = pd.concat([state["archive"], fresh, news.collect()]).sort_values("time")
+    return {
+        "prices": {name: prices.candles(coin, "15m", start) for name, coin in coins.items()},
+        "news": both.drop_duplicates(["title", "source"], ignore_index=True),
+    }
+
+
 def refresh():
-    """Load slow sources once an hour, prices and new headlines once a minute."""
+    """Load slow sources once an hour and fast ones once a minute. If a source fails, keep the last answer."""
     with lock:
-        if time.time() - state["hour"] > 3600:
-            state.update(
-                archive=news.archive(), close=prices.official("NASDAQ100"), fear=prices.official("VXNCLS"),
-                agenda=agenda.refresh(), hour=time.time(), minute=0,
-            )
-        if time.time() - state["minute"] > 60:
-            state["minute"] = time.time()
-            start = now() - pd.Timedelta(days=52)
-            try:
-                state["prices"] = {name: prices.candles(coin, "15m", start) for name, coin in (
-                    {"Nasdaq 100": prices.NASDAQ} | OTHERS).items()}
-                state["fresh"] = news.live(state["archive"]["time"].iloc[-1])
-            except OSError:
-                if "prices" not in state or "fresh" not in state:
-                    raise
-            both = pd.concat([state["archive"], state["fresh"], news.collect()]).sort_values("time")
-            state["news"] = both.drop_duplicates(["title", "source"], ignore_index=True)
+        for name, load, pause in (("hour", slow, 3600), ("minute", fast, 60)):
+            if time.time() - state[name] > pause:
+                try:
+                    state.update(load())
+                except OSError:
+                    if not state[name]:
+                        raise
+                state[name] = time.time()
+
+
+def watch():
+    """Keep collecting while nobody looks, and write the forecast down once it is fixed."""
+    while True:
+        time.sleep(60)
+        refresh()
+        day = days()[-1]
+        end = market.window(day)[1]
+        saved = json.loads(LIVE.read_text()) if LIVE.exists() else {}
+        if end <= now() < end + pd.Timedelta(minutes=30) and f"{day:%Y-%m-%d}" not in saved:
+            said, _ = judge(day)
+            LIVE.write_text(json.dumps(saved | {f"{day:%Y-%m-%d}": said | {"written": stamp(now())}}, indent=1))
 
 
 def days():
@@ -98,11 +131,13 @@ def judge(day):
     usual = float(state["fear"][:day - pd.Timedelta(days=1)].iloc[-1]) / np.sqrt(252)
     ends = pd.date_range(at, market.closing(day), periods=25)
     wide = usual * forecast.width(at, ends, rule)
-    fan = [forecast.edges(gap + shift * k / 24, spread, rule).round(3).tolist() for k, spread in enumerate(wide)]
     return {
         "at": stamp(at), "gap": round(gap, 3), "shift": round(shift, 3), "usual": round(usual, 2),
         "chance": round(forecast.chance(gap + shift, wide[-1], rule), 3),
-        "times": [stamp(when) for when in ends], "fan": fan,
+        "times": [stamp(when) for when in ends], "spreads": wide.round(4).tolist(),
+        "edges": forecast.edges(gap + shift, wide[-1], rule).round(3).tolist(),
+        "closes": (gap + shift + wide[-1] * np.interp((np.arange(50) + 0.5) / 50, rule["levels"], rule["shape"])).round(3).tolist(),
+        "levels": rule["levels"], "shape": rule["shape"],
     }, seen
 
 
@@ -117,26 +152,39 @@ def result(day):
     return round(float(change[day]), 2) if day in change.index else None
 
 
+def forecasts(day):
+    """
+    Look up the forecast that was written down before the opening, or calculate it again.
+
+    :param day: session date
+    :return: tuple of the forecast as a dict and the judged headlines
+    """
+    said, seen = judge(day)
+    saved = json.loads(LIVE.read_text()) if LIVE.exists() else {}
+    return saved.get(f"{day:%Y-%m-%d}", said), seen
+
+
 def record():
     """
-    Forecast all finished sessions again, each only from what was known before its opening.
+    Compare the forecasts of all finished sessions with the real close.
 
-    :return: list of dicts with day, chance, edges of the range and change
+    :return: list of dicts with day, chance, edges of the range, change and whether it was written down in advance
     """
-    known = json.loads(RECORD.read_text()) if RECORD.exists() else []
-    done = {row["day"] for row in known}
+    known = {row["day"]: row for row in (json.loads(RECORD.read_text()) if RECORD.exists() else [])}
     for day in days():
-        change = result(day)
-        if change is not None and f"{day:%Y-%m-%d}" not in done:
-            said, _ = judge(day)
-            known.append({"day": f"{day:%Y-%m-%d}", "chance": said["chance"], "edges": said["fan"][-1], "change": change})
-    RECORD.write_text(json.dumps(known))
-    return known
+        change, name = result(day), f"{day:%Y-%m-%d}"
+        if change is not None and name not in known:
+            said, _ = forecasts(day)
+            known[name] = {
+                "day": name, "chance": said["chance"], "edges": said["edges"], "change": change, "live": "written" in said,
+            }
+    RECORD.write_text(json.dumps(list(known.values())))
+    return [known[name] for name in (f"{day:%Y-%m-%d}" for day in days()) if name in known]
 
 
 def stories(seen, line):
     """
-    Group the headlines of a night and measure what the price did in the half hour after each story.
+    Group the headlines of a night and measure what the price did in the half hours before and after each story.
 
     :param seen: judged headlines
     :param line: price of the Nasdaq contract
@@ -147,10 +195,11 @@ def stories(seen, line):
         first = group.iloc[0]
         later = first["time"] + pd.Timedelta(minutes=30)
         move = 100 * (prices.at(line, later) / prices.at(line, first["time"]) - 1) if later <= now() else None
+        before = 100 * (prices.at(line, first["time"]) / prices.at(line, first["time"] - pd.Timedelta(minutes=30)) - 1)
         out.append({
             "time": stamp(first["time"]), "title": first["title"], "source": first["source"], "url": first["url"],
-            "told": len(group), "tone": round(float(group["tone"].mean()), 2), "words": reasons(first["title"]),
-            "move": None if move is None else round(move, 2),
+            "told": len(group), "tone": round(float(group["tone"].mean()), 2),
+            "before": round(before, 2), "move": None if move is None else round(move, 2),
         })
     broad = [1 if re.search(SHARES, one["title"], re.IGNORECASE) else 0.2 for one in out]
     weight = [w * abs(one["move"] or 0) * one["told"] * (0.3 + abs(one["tone"])) for w, one in zip(broad, out, strict=True)]
@@ -167,6 +216,7 @@ async def lifespan(app):
     state.update(desk=Desk(), rule=forecast.load())
     refresh()
     record()
+    Thread(target=watch, daemon=True).start()
     yield
 
 
@@ -196,10 +246,10 @@ def session(day: str):
     :return: dict with prices, forecast, stories, events and other markets
     """
     refresh()
-    day = pd.Timestamp(day)
+    day = pd.to_datetime(day, errors="coerce")
     if day not in days():
         raise HTTPException(404, "There was no session on this day.")
-    said, seen = judge(day)
+    said, seen = forecasts(day)
     start, closing, at = market.window(day)[0], market.closing(day), pd.Timestamp(said["at"])
     others, line = {}, state["prices"]["Nasdaq 100"]
     for name in OTHERS:
