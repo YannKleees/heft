@@ -12,6 +12,7 @@ from xml.etree import ElementTree
 import pandas as pd
 
 from heft import download
+from heft.assets import ASSETS
 
 CACHE = Path(__file__).parent.parent / ".cache"
 ARCHIVE = (
@@ -33,17 +34,17 @@ FEEDS = [
     ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_all.xml"),
 ]
 TOPICS = ["us_markets", "global_fin", "central_bank", "commodities", "ai_tech", "world", "tech"]
-MARKET = r"\b(?:stocks|shares|wall st(?:reet)?|s&p|nasdaq|dow|futures|equities|global markets)\b"
+WANTED = "|".join(one.about for one in ASSETS.values())
 
 
 def tidy(df):
     """
-    Keep market headlines from the chosen topics and drop outlet names from titles.
+    Keep headlines about the market or one of the stocks and drop outlet names from titles.
 
     :param df: DataFrame with the columns published_utc, source, category, title and url
     :return: DataFrame with the columns time, source, title and url, oldest first
     """
-    df = df[df["category"].isin(TOPICS) & df["title"].str.contains(MARKET, case=False)]
+    df = df[df["category"].isin(TOPICS) & df["title"].str.contains(WANTED)]
     time_utc = pd.to_datetime(df["published_utc"], utc=True, format="ISO8601")
     df = pd.DataFrame({"time": time_utc, "source": df["source"], "title": df["title"], "url": df["url"]})
     df["title"] = df["title"].str.replace(r"\s+-\s+[^-]{2,40}$", "", regex=True)

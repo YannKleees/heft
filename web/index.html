@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Heft, a range for the Nasdaq 100 close</title>
+  <title>Is this move normal for my stock? Heft</title>
+  <meta name="description" content="Pick a stock and see whether its move since the last close is normal, and where it will probably close today.">
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script src="chart.js" defer></script>
@@ -14,12 +15,17 @@
   <header>
     <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
     <button id="back" aria-label="Session before">‹</button>
-    <h1>Nasdaq 100<span id="day"></span></h1>
+    <h1><span id="pick"><span id="name"></span><select id="asset" aria-label="Stock"></select></span><span id="day"></span></h1>
     <button id="next" aria-label="Session after">›</button>
     <button id="replay">Replay</button>
     <button id="live">Latest</button>
     <p id="when" role="status">Loading prices and news</p>
   </header>
+
+  <div id="answer">
+    <p id="verdict"></p>
+    <p><span id="share"></span> <span id="lead"></span><label id="stake"><span id="sign"></span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span></p>
+  </div>
 
   <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
 

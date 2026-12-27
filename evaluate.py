@@ -16,7 +16,7 @@ OUT = Path("figures/results.json")
 DATA = Path("data")
 PAST, RECENT, HOURS = DATA / "past.csv", DATA / "recent.csv", DATA / "hours.json"
 DURING, SWINGS = DATA / "during.csv", DATA / "swings.csv"
-KNOWN = ["day", "week", "month", "fear"]
+KNOWN = ["day", "week", "month", "fear", "jump"]
 
 
 def usual(fear, days):
@@ -52,7 +52,9 @@ def load(path, swings, fear, close, hours):
     df["part"] = [forecast.width(start, [end], {"hours": hours})[0] for start, end in ends]
     df["told"] = df["stories"].fillna(0) >= forecast.FEWEST
     df["tone"] = df["tone"].where(df["told"], 0)
-    return df.join(forecast.facts(swings, fear, df.index)).dropna(subset=KNOWN).join(swings)
+    df = df.join(forecast.facts(swings, fear, df.index))
+    df["jump"] = forecast.jump(df["gap"], df["month"])
+    return df.dropna(subset=KNOWN).join(swings)
 
 
 def learn(df, hours):
@@ -63,7 +65,7 @@ def learn(df, hours):
     :param hours: usual squared move of each hour
     :return: rule for heft.forecast
     """
-    effect = float(np.polyfit(df["tone"][df["told"]], df["rest"][df["told"]], 1)[0])
+    effect = float(np.polyfit(df["tone"][df["told"]], df["rest"][df["told"]], 1)[0]) if df["told"].any() else 0.0
     known = np.column_stack([np.ones(len(df)), df[KNOWN]])
     weights = np.linalg.lstsq(known, np.log(df["swing"]) / 2 - np.log(df["part"]), rcond=None)[0]
     left = (df["rest"] - effect * df["tone"]) / (np.exp(known @ weights) * df["part"])

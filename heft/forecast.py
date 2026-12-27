@@ -2,7 +2,8 @@
 Turn the price before the opening and the overnight news into a range for the close.
 
 How far the price can move comes from the HAR model of Corsi (2009), extended by the volatility index: the swings of the
-last day, week and month and the index each get a learned weight.
+last day, week and month, the index and the size of the overnight move each get a learned weight. The Nasdaq 100 has its
+own rule. All stocks share one, so it also works for companies that are too young to learn from.
 """
 
 import json
@@ -13,7 +14,7 @@ import pandas as pd
 
 from heft.market import ZONE
 
-RULE = Path(__file__).parent / "rule.json"
+RULE, STOCKS = Path(__file__).parent / "rule.json", Path(__file__).parent / "stocks.json"
 NOISE = 0.05  # the contract and the official close differ by about this part of a usual day
 FEWEST = 3  # stories needed before the news counts
 LEVELS = [0.1, 0.25, 0.5, 0.75, 0.9]
@@ -37,11 +38,22 @@ def facts(swings, fear, days):
     return np.log(past)
 
 
+def jump(gap, month):
+    """
+    Say how large the move until 9:00 is. After a large one the rest of the day swings more, too.
+
+    :param gap: move since the last close in percent
+    :param month: logarithm of the mean daily variance of the last month
+    :return: 0 for no move, more for larger ones
+    """
+    return np.log1p(np.square(gap) / np.exp(month))
+
+
 def usual(known, rule):
     """
     Predict how far the price usually moves in a session.
 
-    :param known: result of :func:`facts`
+    :param known: result of :func:`facts` with the column jump, see :func:`jump`
     :param rule: learned rule
     :return: Series in percent
     """
@@ -111,10 +123,11 @@ def edges(middle, spread, rule):
     return middle + spread * np.interp(LEVELS, rule["levels"], rule["shape"])
 
 
-def load():
+def load(path=RULE):
     """
-    Read the learned rule.
+    Read a learned rule.
 
-    :return: dict with news, hours, levels and shape
+    :param path: RULE or STOCKS
+    :return: dict with news, weights, hours, levels and shape
     """
-    return json.loads(RULE.read_text())
+    return json.loads(path.read_text())

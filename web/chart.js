@@ -16,14 +16,27 @@ function size(data, time) {
   return between([...data.spreads.keys()], data.spreads, share * (data.spreads.length - 1));
 }
 
-/** Make the forecast start at a later moment. What is left of the swings is what was not used up until then. */
-function rebase(data, time) {
+/**
+ * Make the forecast start at a later moment and price. What is left of the swings is what was not used up until then.
+ * A larger overnight move widens the range, a smaller one narrows it.
+ */
+function rebase(data, time, gap) {
   const end = +new Date(data.closing),
-    used = size(data, time) ** 2;
-  const spreads = data.spreads.map((_, i, all) =>
-    Math.sqrt(Math.max(0, size(data, time + ((end - time) * i) / (all.length - 1)) ** 2 - used)),
+    used = size(data, time) ** 2,
+    { weight, month } = data.jump,
+    jump = move => Math.log1p(move ** 2 / Math.exp(month)),
+    wider = Math.exp(weight * (jump(gap) - jump(data.gap)));
+  const spreads = data.spreads.map(
+    (_, i, all) => wider * Math.sqrt(Math.max(0, size(data, time + ((end - time) * i) / (all.length - 1)) ** 2 - used)),
   );
-  return { ...data, spreads, at: `${new Date(time).toISOString().slice(0, 19)}Z` };
+  return {
+    ...data,
+    spreads,
+    gap,
+    usual: wider * data.usual,
+    noise: wider * data.noise,
+    at: `${new Date(time).toISOString().slice(0, 19)}Z`,
+  };
 }
 
 /** The forecast as it was made, or narrowed by the price at a later moment. By then the news is in the price. */
@@ -101,7 +114,14 @@ function touched(m, column) {
 }
 
 const words = (left, y, text, more = "") => `<text x="${left}" y="${y}" ${more}>${text}</text>`;
-const price = (data, move) => Math.round(data.close * (1 + move / 100)).toLocaleString("en");
+/** Write a price, stocks with cents and the index without. */
+function price(data, move) {
+  const digits = data.close < 1000 ? 2 : 0;
+  return (data.close * (1 + move / 100)).toLocaleString("en", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
 
 /** Write the numbers beside the chart, at their height in it. They move apart when they would touch. */
 function drawNumbers(m, data, view, right) {
@@ -173,9 +193,9 @@ function findPlace(m, edge) {
   const base = m.row(0),
     span = Math.ceil(70 / m.cell),
     reach = Math.ceil(22 / m.cell),
-    begin = Math.ceil(edge / m.cell);
+    begin = Math.floor(edge / m.cell);
   const clear = (column, way) =>
-    (way > 0 || base > reach) &&
+    (way > 0 ? m.top(base) > 44 : base > reach) &&
     Array.from({ length: span }, (_, i) => touched(m, column + i)).every(
       rows =>
         !rows || (way > 0 ? rows[1] <= base || rows[0] > base + reach : rows[0] >= base || rows[1] < base - reach),
@@ -249,7 +269,7 @@ function drawChart(svg, data, view, picked, fresh) {
     ${words(edge, m.height - 8, moment(data.start))}${words(m.columns * cell, m.height - 8, `Close, ${moment(data.closing)}`, 'text-anchor="end"')}`;
   svg.setAttribute(
     "aria-label",
-    `Nasdaq 100 since the last close at ${price(data, 0)}. Likely close ${price(data, view.low)} to ${price(data, view.high)}. The chance of a higher close is ${Math.round(100 * view.chance)}%.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,
+    `${data.name} since the last close at ${price(data, 0)}. Likely close ${price(data, view.low)} to ${price(data, view.high)}. The chance of a higher close is ${Math.round(100 * view.chance)}%.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,
   );
   return m;
 }
@@ -260,7 +280,7 @@ function spark(values) {
     high = Math.max(...values),
     y = value => 18 - (16 * (value - low)) / (high - low || 1);
   const points = values
-    .map((value, i) => `${((100 * i) / (values.length - 1)).toFixed(1)} ${y(value).toFixed(1)}`)
+    .map((value, i) => `${((100 * i) / (values.length - 1 || 1)).toFixed(1)} ${y(value).toFixed(1)}`)
     .join("L");
   return `<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M${points}" fill="none" stroke="#161616" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }

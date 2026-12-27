@@ -1,0 +1,498 @@
+{
+  "2010 to 2023": {
+    "stock days": 94231,
+    "stocks": 28,
+    "Heft": {
+      "inside": [
+        0.8035,
+        0.7986,
+        0.8088
+      ],
+      "penalty": [
+        5.227,
+        5.1457,
+        5.3126
+      ]
+    },
+    "recent price swings": {
+      "inside": [
+        0.7976,
+        0.7923,
+        0.8025
+      ],
+      "penalty": [
+        5.2932,
+        5.202,
+        5.388
+      ],
+      "penalty saved by Heft": [
+        0.0662,
+        0.0528,
+        0.0805
+      ]
+    },
+    "recent price swings and the overnight move": {
+      "inside": [
+        0.8015,
+        0.7963,
+        0.8068
+      ],
+      "penalty": [
+        5.2435,
+        5.1535,
+        5.3329
+      ],
+      "penalty saved by Heft": [
+        0.0164,
+        0.0094,
+        0.024
+      ]
+    },
+    "volatility index, scaled": {
+      "inside": [
+        0.8187,
+        0.8144,
+        0.8233
+      ],
+      "penalty": [
+        5.7534,
+        5.6565,
+        5.8379
+      ],
+      "penalty saved by Heft": [
+        0.5264,
+        0.502,
+        0.5505
+      ]
+    },
+    "same range every day": {
+      "inside": [
+        0.8275,
+        0.8222,
+        0.8327
+      ],
+      "penalty": [
+        5.9856,
+        5.878,
+        6.0874
+      ],
+      "penalty saved by Heft": [
+        0.7585,
+        0.7198,
+        0.7985
+      ]
+    },
+    "stocks where Heft has a lower penalty": {
+      "recent price swings": 28,
+      "recent price swings and the overnight move": 24,
+      "volatility index, scaled": 28,
+      "same range every day": 28
+    },
+    "inside by year": {
+      "2010": 0.823,
+      "2011": 0.801,
+      "2012": 0.8,
+      "2013": 0.804,
+      "2014": 0.791,
+      "2015": 0.808,
+      "2016": 0.819,
+      "2017": 0.824,
+      "2018": 0.769,
+      "2019": 0.831,
+      "2020": 0.8,
+      "2021": 0.795,
+      "2022": 0.78,
+      "2023": 0.799
+    },
+    "inside by stock": {
+      "AAPL": 0.782,
+      "AMD": 0.763,
+      "AMZN": 0.789,
+      "AVGO": 0.79,
+      "BA": 0.8,
+      "BAC": 0.788,
+      "CAT": 0.813,
+      "COST": 0.813,
+      "DIS": 0.82,
+      "FB": 0.786,
+      "GE": 0.807,
+      "GOOGL": 0.808,
+      "GS": 0.806,
+      "IBM": 0.822,
+      "INTC": 0.812,
+      "JPM": 0.824,
+      "KO": 0.825,
+      "LLY": 0.823,
+      "MSFT": 0.815,
+      "MU": 0.779,
+      "NFLX": 0.774,
+      "NVDA": 0.775,
+      "ORCL": 0.814,
+      "PFE": 0.832,
+      "TSLA": 0.754,
+      "TSM": 0.809,
+      "WMT": 0.828,
+      "XOM": 0.826
+    },
+    "by size of the overnight move, 1 is a usual day": {
+      "below 1": {
+        "stock days": 84560,
+        "inside": [
+          0.8049,
+          0.7995,
+          0.81
+        ]
+      },
+      "1 to 2": {
+        "stock days": 7628,
+        "inside": [
+          0.7906,
+          0.7766,
+          0.8043
+        ]
+      },
+      "2 to 3": {
+        "stock days": 1190,
+        "inside": [
+          0.7832,
+          0.7562,
+          0.8128
+        ]
+      },
+      "above 3": {
+        "stock days": 853,
+        "inside": [
+          0.8089,
+          0.7803,
+          0.8382
+        ]
+      }
+    },
+    "fell further after a large fall overnight": [
+      0.4833,
+      0.4571,
+      0.5142
+    ]
+  },
+  "2026": {
+    "stock days": 1452,
+    "stocks": 12,
+    "Heft": {
+      "inside": [
+        0.7803,
+        0.7472,
+        0.8085
+      ],
+      "penalty": [
+        9.2495,
+        8.5282,
+        10.1426
+      ]
+    },
+    "recent price swings": {
+      "inside": [
+        0.7886,
+        0.7576,
+        0.8196
+      ],
+      "penalty": [
+        9.3773,
+        8.6065,
+        10.3443
+      ],
+      "penalty saved by Heft": [
+        0.1277,
+        -0.0026,
+        0.2705
+      ]
+    },
+    "recent price swings and the overnight move": {
+      "inside": [
+        0.8044,
+        0.7713,
+        0.8334
+      ],
+      "penalty": [
+        9.3348,
+        8.659,
+        10.2089
+      ],
+      "penalty saved by Heft": [
+        0.0853,
+        0.0019,
+        0.1756
+      ]
+    },
+    "volatility index, scaled": {
+      "inside": [
+        0.6798,
+        0.646,
+        0.7094
+      ],
+      "penalty": [
+        10.6382,
+        9.5559,
+        11.7158
+      ],
+      "penalty saved by Heft": [
+        1.3887,
+        0.9392,
+        1.8168
+      ]
+    },
+    "same range every day": {
+      "inside": [
+        0.5978,
+        0.5654,
+        0.6343
+      ],
+      "penalty": [
+        11.3979,
+        10.1999,
+        12.7806
+      ],
+      "penalty saved by Heft": [
+        2.1483,
+        1.5628,
+        2.7712
+      ]
+    },
+    "stocks where Heft has a lower penalty": {
+      "recent price swings": 10,
+      "recent price swings and the overnight move": 11,
+      "volatility index, scaled": 12,
+      "same range every day": 12
+    },
+    "inside by year": {
+      "2026": 0.78
+    },
+    "inside by stock": {
+      "AAPL": 0.81,
+      "AMD": 0.744,
+      "AMZN": 0.81,
+      "COIN": 0.744,
+      "GOOGL": 0.835,
+      "HOOD": 0.744,
+      "INTC": 0.785,
+      "META": 0.793,
+      "MSFT": 0.744,
+      "MU": 0.793,
+      "NVDA": 0.76,
+      "TSLA": 0.802
+    },
+    "by size of the overnight move, 1 is a usual day": {
+      "below 1": {
+        "stock days": 1194,
+        "inside": [
+          0.7789,
+          0.7473,
+          0.811
+        ]
+      },
+      "1 to 2": {
+        "stock days": 212,
+        "inside": [
+          0.7783,
+          0.7023,
+          0.8469
+        ]
+      },
+      "2 to 3": {
+        "stock days": 31,
+        "inside": [
+          0.8065,
+          0.619,
+          0.9375
+        ]
+      },
+      "above 3": {
+        "stock days": 15,
+        "inside": [
+          0.8667,
+          0.7368,
+          1.0
+        ]
+      }
+    },
+    "fell further after a large fall overnight": [
+      0.4776,
+      0.341,
+      0.6026
+    ]
+  },
+  "during the session, 2026": {
+    "10:00": {
+      "Heft": {
+        "inside": [
+          0.8074,
+          0.7689,
+          0.8438
+        ],
+        "penalty": [
+          6.8694,
+          6.0931,
+          7.8882
+        ]
+      },
+      "shrinking evenly": {
+        "inside": [
+          0.8866,
+          0.8543,
+          0.916
+        ],
+        "penalty": [
+          7.1236,
+          6.4656,
+          8.0135
+        ]
+      }
+    },
+    "11:00": {
+      "Heft": {
+        "inside": [
+          0.8081,
+          0.7696,
+          0.8446
+        ],
+        "penalty": [
+          5.3511,
+          4.8218,
+          6.0593
+        ]
+      },
+      "shrinking evenly": {
+        "inside": [
+          0.9167,
+          0.8893,
+          0.9419
+        ],
+        "penalty": [
+          5.9104,
+          5.5213,
+          6.3616
+        ]
+      }
+    },
+    "12:00": {
+      "Heft": {
+        "inside": [
+          0.7962,
+          0.7647,
+          0.8285
+        ],
+        "penalty": [
+          4.6592,
+          4.1995,
+          5.1871
+        ]
+      },
+      "shrinking evenly": {
+        "inside": [
+          0.9286,
+          0.9082,
+          0.9475
+        ],
+        "penalty": [
+          5.2119,
+          4.9034,
+          5.5744
+        ]
+      }
+    },
+    "13:00": {
+      "Heft": {
+        "inside": [
+          0.8186,
+          0.7934,
+          0.8466
+        ],
+        "penalty": [
+          3.7222,
+          3.4466,
+          4.0249
+        ]
+      },
+      "shrinking evenly": {
+        "inside": [
+          0.9426,
+          0.9258,
+          0.958
+        ],
+        "penalty": [
+          4.3581,
+          4.1735,
+          4.5852
+        ]
+      }
+    },
+    "14:00": {
+      "Heft": {
+        "inside": [
+          0.8277,
+          0.799,
+          0.8579
+        ],
+        "penalty": [
+          3.1731,
+          2.9278,
+          3.4445
+        ]
+      },
+      "shrinking evenly": {
+        "inside": [
+          0.9405,
+          0.9223,
+          0.9566
+        ],
+        "penalty": [
+          3.6164,
+          3.4234,
+          3.8494
+        ]
+      }
+    },
+    "15:00": {
+      "Heft": {
+        "inside": [
+          0.8354,
+          0.806,
+          0.8613
+        ],
+        "penalty": [
+          2.763,
+          2.4069,
+          3.211
+        ]
+      },
+      "shrinking evenly": {
+        "inside": [
+          0.8943,
+          0.8669,
+          0.9188
+        ],
+        "penalty": [
+          2.8988,
+          2.6094,
+          3.3359
+        ]
+      }
+    },
+    "stock days": 1428
+  },
+  "news": {
+    "stock days with news": 12119,
+    "tested": 11186,
+    "change of the penalty, tone moves the range": [
+      -0.0001,
+      -0.0023,
+      0.0022
+    ],
+    "change of the penalty, more headlines widen it": [
+      0.0039,
+      0.0012,
+      0.0068
+    ]
+  },
+  "sessions from": "2026-07-07",
+  "sessions until": "2026-12-24"
+}

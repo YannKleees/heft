@@ -12,7 +12,6 @@ from heft.market import ZONE, sessions
 
 HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
-NASDAQ = "xyz:XYZ100"  # contract on the Nasdaq 100 that trades day and night
 
 
 def bars(coin, interval, start):
@@ -44,16 +43,17 @@ def swings(daily):
     return (1e4 * (0.5 * span**2 - (2 * np.log(2) - 1) * change**2)).clip(lower=0.01).rename("swing")
 
 
-def daily(hourly):
+def daily(candles, step="1h"):
     """
     Sum up the hours from 9:00 to 16:00 in New York.
 
-    :param hourly: result of :func:`bars` for one hour
+    :param candles: result of :func:`bars`
+    :param step: length of a bar
     :return: DataFrame with open, high, low and close by session date
     """
-    starts = (hourly.index - pd.Timedelta(hours=1)).tz_convert(ZONE).tz_localize(None)
+    starts = (candles.index - pd.Timedelta(step)).tz_convert(ZONE).tz_localize(None)
     inside = (starts.hour >= 9) & (starts.hour < 16)
-    parts = hourly[inside].groupby(starts[inside].normalize())
+    parts = candles[inside].groupby(starts[inside].normalize())
     df = parts.agg({"open": "first", "high": "max", "low": "min", "close": "last"})
     return df[df.index.isin(sessions(df.index[0], df.index[-1]))]
 

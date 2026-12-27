@@ -2,17 +2,18 @@
 
 import json
 import re
-from pathlib import Path
 from threading import Lock
 
 import pandas as pd
 
 from heft import forecast, market, news, prices
-from heft.sources import OTHERS
+from heft.assets import ASSETS, NASDAQ
+from heft.sources import COINS, DATA
 
 REPLAYS = news.CACHE / "record.json"  # forecasts of past sessions, calculated once
-LIVE = Path(__file__).parent.parent / "data/live.json"  # written down before the opening, never changed
-FIGURES = Path(__file__).parent.parent / "figures"
+LIVE = DATA / "live.json"  # written down before the opening, never changed
+LOCK = Lock()
+FIGURES = DATA.parent / "figures"
 SEASON = pd.Timestamp("2026-11-10")  # the news archive is complete from here on
 SHARES = r"stock|shares|wall st|nasdaq|s&p|dow\b|equities"  # not oil or gas futures
 
@@ -32,26 +33,62 @@ def saved(path):
     Read stored forecasts.
 
     :param path: REPLAYS or LIVE
-    :return: dict of forecasts by day
+    :return: dict of forecasts by asset and day
     """
     return json.loads(path.read_text()) if path.exists() else {}
 
 
 class Sessions:
-    """All sessions that Heft can show, the coming one last."""
+    """All sessions of one index or stock that Heft can show, the coming one last."""
 
-    def __init__(self, sources, desk, rule, replays=REPLAYS, live=LIVE):
+    def __init__(self, sources, desk, asset=NASDAQ, replays=REPLAYS, live=LIVE):
         """
         Bring together what a forecast needs.
 
         :param sources: refreshed Sources
         :param desk: Desk that judges headlines
-        :param rule: learned rule of heft.forecast
+        :param asset: key in ASSETS
         :param replays: file for forecasts that were calculated later
         :param live: file for forecasts that were written down in advance
         """
-        self.sources, self.desk, self.rule = sources, desk, rule
-        self.replays, self.live, self.lock = replays, live, Lock()
+        self.sources, self.desk, self.asset, self.replays, self.live = sources, desk, asset, replays, live
+        self.name, self.coin, self.about = ASSETS[asset]
+        self.rule = forecast.load(forecast.RULE if asset == NASDAQ else forecast.STOCKS)
+        self.sizes = self.past_moves()
+
+    def past_moves(self):
+        """
+        List how large moves have been since June 2026, to tell whether a new one is normal.
+
+        :return: dict with the sorted sizes in percent of nights, from the last close until 9:00, and of whole days
+        """
+        if self.asset == NASDAQ:
+            df = pd.read_csv(DATA / "recent.csv").rename(columns={"gap": "9"})
+        else:
+            df = pd.read_csv(DATA / "stocks_2026.csv").query("stock == @self.asset")
+        return {name: sorted(df[column].abs().round(2)) for name, column in (("nights", "9"), ("days", "change"))}
+
+    @property
+    def line(self):
+        """
+        Give the price of the contract.
+
+        :return: Series by time
+        """
+        return self.sources.line(self.coin)
+
+    @property
+    def close(self):
+        """
+        Give the closing prices. For the index they are official, for a stock it is the price of the contract at the close.
+
+        :return: Series by session date
+        """
+        if self.asset == NASDAQ:
+            return self.sources.close
+        days = market.sessions(self.line.index[0].tz_localize(None).normalize() + pd.Timedelta(days=1), self.today())
+        days = [day for day in days if market.closing(day) <= self.now()]
+        return pd.Series([prices.at(self.line, market.closing(day)) for day in days], days)
 
     def now(self):
         """
@@ -77,32 +114,36 @@ class Sessions:
         """
         ahead = market.sessions(self.today(), self.today() + pd.Timedelta(days=10))
         coming = next(day for day in ahead if market.closing(day) > self.now())
-        first = self.sources.line.index[0].tz_localize(None).normalize() + pd.Timedelta(days=5)
+        first = self.line.index[0].tz_localize(None).normalize() + pd.Timedelta(days=5)
         return market.sessions(max(SEASON, first), coming)
 
-    def seen(self, day):
+    def seen(self, day, until=None):
         """
         Judge the headlines of the night before a session.
 
         :param day: session date
+        :param until: another end than 9:00
         :return: DataFrame of headlines with tone and story
         """
-        return self.desk.night(self.sources.news, day)
+        news = self.sources.news
+        return self.desk.night(news[news["title"].str.contains(self.about)], day, until)
 
-    def judge(self, day, seen):
+    def judge(self, day):
         """
         Make a forecast from what was known at 9:00 in New York, or is known now if that is earlier.
 
         :param day: session date
-        :param seen: judged headlines of the night
         :return: dict with the moment of the forecast, the range and what it is made of
         """
         start, end = market.window(day)
         at, closing, rule = min(end, self.now()), market.closing(day), self.rule
-        gap = prices.move(self.sources.line, start, at)
-        shift = forecast.shift(seen.groupby("story")["tone"].mean().tolist(), rule)
+        gap = prices.move(self.line, start, at)
+        tones = self.seen(day).groupby("story")["tone"].mean().tolist() if rule["news"] else []
+        shift = forecast.shift(tones, rule)
         days = market.sessions(day - pd.Timedelta(days=15), day)
-        usual = float(forecast.usual(forecast.facts(self.sources.swings, self.sources.fear, days), rule)[day])
+        known = forecast.facts(self.sources.swings(self.asset), self.sources.fear, days).loc[[day]]
+        known["jump"] = forecast.jump(gap, known["month"])
+        usual = float(forecast.usual(known, rule).iloc[0])
         spreads = usual * forecast.width(at, pd.date_range(at, closing, periods=25), rule)
         middle, spread = gap + shift, spreads[-1]
         return {
@@ -110,7 +151,7 @@ class Sessions:
             "chance": round(forecast.chance(middle, spread, rule), 3),
             "edges": forecast.edges(middle, spread, rule).round(3).tolist(),
             "spreads": spreads.round(4).tolist(), "noise": round(forecast.NOISE * usual, 4),
-            "levels": rule["levels"], "shape": rule["shape"],
+            "jump": {"weight": rule["weights"][-1], "month": round(float(known["month"].iloc[0]), 4)},
         }
 
     def write_down(self, day):
@@ -121,10 +162,11 @@ class Sessions:
         :return: True when it was stored
         """
         end, name, known = market.window(day)[1], f"{day:%Y-%m-%d}", saved(self.live)
-        if name in known or not end <= self.now() < end + pd.Timedelta(minutes=30):
+        mine = known.get(self.asset, {})
+        if name in mine or not end <= self.now() < end + pd.Timedelta(minutes=30):
             return False
-        said = self.judge(day, self.seen(day)) | {"written": stamp(self.now())}
-        self.live.write_text(json.dumps(known | {name: said}, indent=1) + "\n")
+        said = self.judge(day) | {"written": stamp(self.now())}
+        self.live.write_text(json.dumps(known | {self.asset: mine | {name: said}}, indent=1) + "\n")
         return True
 
     def close_before(self, day):
@@ -132,21 +174,27 @@ class Sessions:
         Look up the official close before a session. It appears hours late, until then the contract fills the gap.
 
         :param day: session date
-        :return: index level
+        :return: index level or price
         """
-        last = self.sources.close[:market.before(day)]
-        missed = prices.move(self.sources.line, market.closing(last.index[-1]), market.window(day)[0])
+        last = self.close[:market.before(day)]
+        missed = prices.move(self.line, market.closing(last.index[-1]), market.window(day)[0])
         return round(float(last.iloc[-1]) * (1 + missed / 100), 2)
 
-    def result(self, day):
+    def results(self):
         """
-        Look up how a session ended.
+        List how the finished sessions ended.
 
-        :param day: session date
-        :return: official change of the Nasdaq 100 in percent, or None
+        :return: Series by session date with the change since the close before in percent
         """
-        change = 100 * self.sources.close.pct_change()
-        return round(float(change[day]), 2) if day in change.index else None
+        return (100 * self.close.pct_change()).dropna().round(2)
+
+    def in_advance(self):
+        """
+        Collect the forecasts that were written down before the opening.
+
+        :return: dict by day
+        """
+        return saved(self.live).get(self.asset, {}) | self.sources.written.get(self.asset, {})
 
     def record(self):
         """
@@ -154,32 +202,30 @@ class Sessions:
 
         :return: list of dicts with day, chance, edges, change and live, whether it was written down in advance
         """
-        with self.lock:
-            replays, live, out = saved(self.replays), saved(self.live) | self.sources.written, []
+        with LOCK:
+            known, live, out = saved(self.replays), self.in_advance(), []
+            replays, results = known.setdefault(self.asset, {}), self.results()
             for day in self.days():
-                change, name = self.result(day), f"{day:%Y-%m-%d}"
-                if change is None:
+                name = f"{day:%Y-%m-%d}"
+                if day not in results:
                     continue
                 if name not in replays | live:
-                    replays[name] = self.judge(day, self.seen(day))
+                    replays[name] = self.judge(day)
                 said = (replays | live)[name]
                 out.append({
-                    "day": name, "chance": said["chance"], "edges": said["edges"], "change": change, "live": name in live,
+                    "day": name, "chance": said["chance"], "edges": said["edges"], "change": float(results[day]),
+                    "live": name in live,
                 })
-            self.replays.write_text(json.dumps(replays))
+            self.replays.write_text(json.dumps(known))
         return out
 
     def overview(self):
         """
         Collect what the web page shows besides a single session.
 
-        :return: dict with the finished sessions, the coming session and the long tests
+        :return: dict with the finished sessions and the coming one
         """
-        return {
-            "sessions": self.record(), "coming": f"{self.days()[-1]:%Y-%m-%d}",
-            "tests": json.loads((FIGURES / "results.json").read_text()),
-            "trades": json.loads((FIGURES / "trades.json").read_text()),
-        }
+        return {"asset": self.asset, "sessions": self.record(), "coming": f"{self.days()[-1]:%Y-%m-%d}"}
 
     def stories(self, seen):
         """
@@ -193,8 +239,8 @@ class Sessions:
             time, tone = group["time"].iloc[0], group["tone"].mean()
             typical = group.loc[(group["tone"] - tone).abs().idxmin()]
             later = time + pd.Timedelta(minutes=30)
-            move = prices.move(self.sources.line, time, later) if later <= self.now() else None
-            broad = 1 if re.search(SHARES, typical["title"], re.IGNORECASE) else 0.2
+            move = prices.move(self.line, time, later) if later <= self.now() else None
+            broad = 1 if self.asset != NASDAQ or re.search(SHARES, typical["title"], re.IGNORECASE) else 0.2
             out.append((broad * abs(move or 0) * len(group) * (0.3 + abs(tone)), {
                 "time": stamp(time), "title": typical["title"], "source": typical["source"], "url": typical["url"],
                 "told": len(group), "tone": round(float(tone), 2), "move": None if move is None else round(move, 2),
@@ -213,17 +259,29 @@ class Sessions:
 
     def tick(self):
         """
-        Tell where prices stand now, compared with the last close of the Nasdaq.
+        Tell where all prices stand now, compared with the last close in New York.
 
-        :return: dict with the time and the moves of the Nasdaq and the other markets in percent, or None
+        :return: dict with the time and the moves in percent by name, or None
         """
         mids, start = self.sources.tick(), market.window(self.days()[-1])[0]
         if not mids:
             return None
-        lines = {"Nasdaq 100": (prices.NASDAQ, self.sources.line)}
-        lines |= {name: (coin, self.sources.others[name]) for name, coin in OTHERS.items()}
-        moves = {name: round(100 * (mids[coin] / prices.at(line, start) - 1), 3) for name, (coin, line) in lines.items()}
-        return {"time": stamp(self.now()), "move": moves.pop("Nasdaq 100"), "others": moves}
+        moves = {
+            name: round(100 * (mids[coin] / prices.at(self.sources.line(coin), start) - 1), 3)
+            for name, coin in COINS.items() if coin in mids
+        }
+        return {"time": stamp(self.now()), "moves": moves}
+
+    def others(self, start, end):
+        """
+        List how the other contracts moved, one value an hour.
+
+        :param start: first moment
+        :param end: last moment
+        :return: dict of lists of moves in percent by name
+        """
+        lines = {name: prices.path(self.sources.line(coin), start, end) for name, coin in COINS.items() if name != self.name}
+        return {name: [round(move, 2) for _, move in [*line[:-1:4], line[-1]]] for name, line in lines.items()}
 
     def show(self, day):
         """
@@ -232,19 +290,17 @@ class Sessions:
         :param day: session date
         :return: dict
         """
-        seen, name = self.seen(day), f"{day:%Y-%m-%d}"
-        heard = seen if self.result(day) is not None else self.desk.night(self.sources.news, day, self.now())
-        said = (saved(self.replays) | saved(self.live) | self.sources.written).get(name) or self.judge(day, seen)
+        name, results = f"{day:%Y-%m-%d}", self.results()
+        result = float(results[day]) if day in results else None
+        said = (saved(self.replays).get(self.asset, {}) | self.in_advance()).get(name) or self.judge(day)
         start, closing = market.window(day)[0], market.closing(day)
-        until = closing if self.result(day) is None else pd.Timestamp(said["at"])
-        return said | {
-            "day": name, "close": self.close_before(day), "result": self.result(day),
+        until = closing if result is None else pd.Timestamp(said["at"])
+        return said | self.sizes | {
+            "asset": self.asset, "name": self.name, "day": name, "close": self.close_before(day), "result": result,
+            "levels": self.rule["levels"], "shape": self.rule["shape"],
             "start": stamp(start), "nine": stamp(market.window(day)[1]),
             "opening": stamp(market.opening(day)), "closing": stamp(closing),
-            "price": [[stamp(when), round(move, 3)] for when, move in prices.path(self.sources.line, start, closing)],
-            "others": {
-                other: [round(move, 2) for _, move in prices.path(line, start, until)]
-                for other, line in self.sources.others.items()
-            },
-            "stories": self.stories(heard), "events": self.events(day),
+            "price": [[stamp(when), round(move, 3)] for when, move in prices.path(self.line, start, closing)],
+            "others": self.others(start, until),
+            "stories": self.stories(self.seen(day, None if result is not None else self.now())), "events": self.events(day),
         }

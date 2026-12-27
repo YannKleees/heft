@@ -8,16 +8,18 @@ import pandas as pd
 import pytest
 
 import evaluate
+import stocks
 import trade
 from heft import forecast, market, news, prices
+from heft.assets import ASSETS, NASDAQ
 from heft.desk import Desk
 from heft.sessions import Sessions
-from heft.sources import OTHERS, Sources
+from heft.sources import COINS, Sources
 from heft.tone import Tone, words
 
 LEVELS = np.linspace(0.01, 0.99, 99)
 RULE = {
-    "news": 0.3, "weights": [0, 0.1, 0.2, 0.1, 0.1], "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01],
+    "news": 0.3, "weights": [0, 0.1, 0.2, 0.1, 0.1, 0.2], "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01],
     "levels": list(LEVELS), "shape": list(LEVELS * 4 - 2),
 }
 
@@ -123,18 +125,31 @@ def test_simple_ranges_follow_the_price_before_the_opening():
 
 
 @pytest.fixture
-def sessions(tmp_path):
-    """Sessions with made-up prices and no news, ready to forecast 28 December 2026."""
+def every(tmp_path):
+    """Make sessions of any asset with made-up prices and no news, ready to forecast 28 December 2026."""
     times = pd.date_range("2026-12-10", "2026-12-28 21:00", freq="15min", tz="UTC")
     days = market.sessions("2026-11-02", "2026-12-24")
     headlines = pd.DataFrame({"time": times[:0], "source": "", "title": "", "url": "", "story": 0, "tone": 0.0})
+    price = pd.Series(np.linspace(100, 110, len(times)), times)
     sources = SimpleNamespace(
-        line=pd.Series(np.linspace(100, 110, len(times)), times), others={}, agenda=[], written={}, news=headlines,
+        price=price, line=lambda coin: price, agenda=[], written={}, news=headlines,
         close=pd.Series(np.linspace(25000, 26000, len(days)), days), fear=pd.Series(20.0, days),
-        swings=pd.Series(1.0, days),
+        swings=lambda asset: pd.Series(1.0, days),
     )
     desk = SimpleNamespace(night=lambda news, day, until=None: news)
-    return Sessions(sources, desk, RULE, tmp_path / "replays.json", tmp_path / "live.json")
+
+    def make(asset=NASDAQ):
+        one = Sessions(sources, desk, asset, tmp_path / "replays.json", tmp_path / "live.json")
+        one.rule = RULE
+        return one
+
+    return make
+
+
+@pytest.fixture
+def sessions(every):
+    """Sessions of the Nasdaq 100."""
+    return every()
 
 
 def test_forecast_is_written_once_and_only_before_the_opening(sessions):
@@ -142,7 +157,7 @@ def test_forecast_is_written_once_and_only_before_the_opening(sessions):
     for clock, written in (("13:59", False), ("14:01", True), ("14:20", False), ("14:31", False)):
         sessions.now = lambda clock=clock: utc(f"2026-12-28 {clock}")
         assert sessions.write_down(day) is written
-    assert json.loads(sessions.live.read_text())["2026-12-28"]["written"] == "2026-12-28T14:01:00Z"
+    assert json.loads(sessions.live.read_text())[NASDAQ]["2026-12-28"]["written"] == "2026-12-28T14:01:00Z"
 
 
 def test_late_forecast_is_not_written(sessions):
@@ -153,16 +168,16 @@ def test_late_forecast_is_not_written(sessions):
 def test_forecast_ignores_prices_after_nine(sessions):
     day = pd.Timestamp("2026-12-28")
     sessions.now = lambda: utc("2026-12-28 20:00")
-    before = sessions.judge(day, sessions.seen(day))
-    sessions.sources.line[utc("2026-12-28 14:01"):] = 500
-    assert sessions.judge(day, sessions.seen(day)) == before
+    before = sessions.judge(day)
+    sessions.sources.price[utc("2026-12-28 14:01"):] = 500
+    assert sessions.judge(day) == before
 
 
 def test_missing_official_close_is_filled_with_the_contract(sessions):
     day = pd.Timestamp("2026-12-28")
     assert sessions.close_before(day) == 26000
     sessions.sources.close = sessions.sources.close[:"2026-12-23"]
-    known, line = sessions.sources.close.iloc[-1], sessions.sources.line
+    known, line = sessions.sources.close.iloc[-1], sessions.line
     moved = prices.at(line, utc("2026-12-24 18:00")) / prices.at(line, utc("2026-12-23 21:00"))
     assert sessions.close_before(day) == pytest.approx(known * moved, abs=0.01)
 
@@ -177,13 +192,9 @@ def test_page_gets_everything_it_draws(sessions):
 
 def test_newest_price_is_compared_with_the_last_close(sessions):
     sessions.now = lambda: utc("2026-12-28 16:00")
-    line = sessions.sources.line
-    sessions.sources.others = dict.fromkeys(OTHERS, line)
-    start = prices.at(line, utc("2026-12-24 18:00"))
-    sessions.sources.tick = lambda: dict.fromkeys([prices.NASDAQ, *OTHERS.values()], start * 1.01)
-    tick = sessions.tick()
-    assert tick["move"] == pytest.approx(1)
-    assert set(tick["others"]) == set(OTHERS)
+    start = prices.at(sessions.line, utc("2026-12-24 18:00"))
+    sessions.sources.tick = lambda: dict.fromkeys(COINS.values(), start * 1.01)
+    assert sessions.tick()["moves"] == dict.fromkeys(COINS, pytest.approx(1))
     sessions.sources.tick = dict
     assert sessions.tick() is None
 
@@ -215,7 +226,7 @@ def test_every_headline_is_read_once():
 
 
 def test_path_agrees_with_single_lookups(sessions):
-    line, start, end = sessions.sources.line, utc("2026-12-24 18:05"), utc("2026-12-28 14:00")
+    line, start, end = sessions.line, utc("2026-12-24 18:05"), utc("2026-12-28 14:00")
     way = prices.path(line, start, end)
     assert way[0] == (start, 0.0)
     assert way[1:] == [(when, pytest.approx(prices.move(line, start, when))) for when, _ in way[1:]]
@@ -251,3 +262,63 @@ def test_coverage_tests_notice_bad_ranges():
     clustered = pd.Series(np.tile([False] * 20 + [True] * 80, 20))
     assert evaluate.coverage(clustered)["as frequent as promised"] == 1
     assert evaluate.coverage(clustered)["independent"] < 0.001
+
+
+def test_forecasts_of_all_stocks_share_one_file(every):
+    day, clock = pd.Timestamp("2026-12-28"), utc("2026-12-28 14:05")
+    for asset in ("NVDA", "AAPL", NASDAQ):
+        one = every(asset)
+        one.now = lambda: clock
+        assert one.write_down(day)
+        assert not one.write_down(day)
+    assert set(json.loads(one.live.read_text())) == {"NVDA", "AAPL", NASDAQ}
+
+
+def test_stock_closes_with_its_contract(every):
+    stock = every("NVDA")
+    stock.now = lambda: utc("2026-12-28 15:00")
+    assert stock.close.index[-1] == pd.Timestamp("2026-12-24")
+    assert stock.close.iloc[-1] == prices.at(stock.line, utc("2026-12-24 18:00"))
+    assert stock.results().iloc[-1] == round(prices.move(stock.line, utc("2026-12-23 21:00"), utc("2026-12-24 18:00")), 2)
+
+
+def test_large_move_overnight_widens_the_range(sessions):
+    sessions.now = lambda: utc("2026-12-28 14:00")
+    day, line = pd.Timestamp("2026-12-28"), sessions.sources.price
+    line[:] = 100.0
+    calm = sessions.judge(day)
+    line[utc("2026-12-28 10:00"):] = 95.0
+    assert sessions.judge(day)["usual"] > calm["usual"]
+    assert forecast.jump(-5, 0) == forecast.jump(5, 0) > forecast.jump(0, 0) == 0
+
+
+def test_every_stock_gets_only_its_own_news():
+    titles = pd.Series(["Nvidia rises", "Pineapple harvest is up", "Apple cuts prices", "Meta hires again", "A metal boom"])
+    for asset, row in (("NVDA", 0), ("AAPL", 2), ("META", 3)):
+        assert titles[titles.str.contains(ASSETS[asset].about)].index.tolist() == [row]
+
+
+def test_prices_continue_without_a_gap(monkeypatch):
+    times = pd.date_range("2026-12-01 10:00", periods=20, freq="15min", tz="UTC")
+    bars = pd.DataFrame(dict.fromkeys(["open", "high", "low", "close"], np.arange(20.0)), times)
+    sources = Sources()
+    monkeypatch.setattr(prices, "bars", lambda coin, step, start: bars[:10])
+    sources.candles["a"] = sources.history("a")
+    monkeypatch.setattr(prices, "bars", lambda coin, step, start: bars[bars.index >= start])
+    pd.testing.assert_frame_equal(sources.history("a"), bars, check_freq=False)
+
+
+def test_published_stock_numbers_match_the_saved_sessions():
+    saved = json.loads(stocks.OUT.read_text())
+    df = pd.read_csv(stocks.COMPANY_RECENT, parse_dates=["date"])
+    assert saved["2026"]["stocks"] == df["stock"].nunique() == len(ASSETS) - 1
+    assert saved["2026"]["stock days"] == len(df) - 22 * df["stock"].nunique()
+    assert saved["2010 to 2023"]["stocks"] == len(stocks.COMPANIES)
+
+
+def test_whole_days_are_drawn_for_stocks():
+    days = pd.date_range("2026-01-01", periods=50).repeat(20)
+    together = pd.Series(np.random.default_rng(0).normal(size=50).repeat(20), days)
+    mean, low, high = stocks.interval(together, np.random.default_rng(0))
+    assert low < mean < high
+    assert high - low > 0.4  # 1000 independent numbers would give 0.12

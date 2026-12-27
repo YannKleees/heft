@@ -3,6 +3,7 @@
 const source = (() => {
   const HOMES = ["https://yannkleees.github.io/heft/", ""]; // GitHub exports every hour, the copy beside the page is older
   const iso = time => `${new Date(time).toISOString().slice(0, 19)}Z`;
+  const saved = {};
   let home = null,
     contracts = null;
 
@@ -27,27 +28,36 @@ const source = (() => {
     }
   }
 
-  /** Read the saved record from the place with the newest forecasts. */
-  async function record() {
-    if (home === null) {
-      const found = await Promise.all(HOMES.map(one => read(`${one}data/record.json`, one ? 4 : 15).catch(() => null)));
-      const best = found.reduce(
-        (best, one, i) => (one && (!found[best] || one.exported > found[best].exported) ? i : best),
-        0,
-      );
-      if (!found[best]) throw new Error("No saved forecasts");
-      home = HOMES[best];
-    }
-    const answer = await read(`${home}data/record.json`);
-    contracts = answer.contracts;
-    return answer;
+  /** Read the list of assets from the place with the newest forecasts. */
+  async function assets() {
+    const found = await Promise.all(HOMES.map(one => read(`${one}data/record.json`, one ? 4 : 15).catch(() => null)));
+    const best = found.reduce(
+      (best, one, i) => (one?.assets && (!found[best]?.assets || one.exported > found[best].exported) ? i : best),
+      0,
+    );
+    if (!found[best]?.assets) throw new Error("No saved forecasts");
+    home = HOMES[best];
+    contracts = found[best].contracts;
+    return found[best].assets;
   }
 
-  /** Read a saved session. The coming one continues with prices from after the export. */
-  async function session(day) {
-    const data = await read(`${home}data/${day}.json`);
+  /** Read the saved record and sessions of an asset. */
+  async function record(asset) {
+    const [shared, own, others] = await Promise.all(
+      ["record", asset, "markets"].map(name => read(`${home}data/${name}.json`)),
+    );
+    contracts = shared.contracts;
+    saved[asset] = { sessions: own.sessions, name: shared.assets[asset], exported: shared.exported, others };
+    return { ...own.record, tests: shared.tests, trades: shared.trades, stocks: shared.stocks };
+  }
+
+  /** Show a saved session. The coming one continues with prices from after the export. */
+  async function session(asset, day) {
+    const { sessions, name, exported, others } = saved[asset],
+      { [name]: _, ...markets } = others[day] ?? {},
+      data = structuredClone({ ...sessions[day], exported, others: markets });
     if (data.result !== null || new Date(data.start) > Date.now()) return data;
-    const [coin, start] = contracts["Nasdaq 100"];
+    const [coin, start] = contracts[name];
     const bars = await hyperliquid({
       type: "candleSnapshot",
       req: { coin, interval: "15m", startTime: +new Date(data.start), endTime: +new Date(data.closing) },
@@ -61,7 +71,7 @@ const source = (() => {
     if (at <= new Date(data.at)) return data;
     const times = data.price.map(one => +new Date(one[0])),
       moves = data.price.map(one => one[1]);
-    return { ...rebase(data, at), gap: between(times, moves, at) };
+    return rebase(data, at, between(times, moves, at));
   }
 
   /** Ask for the newest prices every two seconds. */
@@ -70,11 +80,12 @@ const source = (() => {
       if (!contracts || document.hidden) return;
       const mids = await hyperliquid({ type: "allMids", dex: "xyz" });
       if (!mids) return;
-      const moves = Object.entries(contracts).map(([name, [coin, start]]) => [name, 100 * (mids[coin] / start - 1)]);
-      const { "Nasdaq 100": move, ...others } = Object.fromEntries(moves);
-      heard({ time: iso(Date.now()), move, others });
+      const moves = Object.entries(contracts)
+        .filter(([, [coin]]) => mids[coin])
+        .map(([name, [coin, start]]) => [name, 100 * (mids[coin] / start - 1)]);
+      heard({ time: iso(Date.now()), moves: Object.fromEntries(moves) });
     }, 2000);
   }
 
-  return { record, session, listen };
+  return { assets, record, session, listen };
 })();

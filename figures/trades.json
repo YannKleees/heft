@@ -21,27 +21,27 @@
       ]
     },
     "Heft's direction": {
-      "return a year": -10.5,
+      "return a year": -9.9,
       "swings a year": 17.8,
-      "return per risk": -0.54,
-      "worst loss": -76.8,
-      "return a year without costs": -1.0,
+      "return per risk": -0.5,
+      "worst loss": -76.2,
+      "return a year without costs": -0.4,
       "return per risk against holding": [
-        -1.21,
-        -2.05,
-        -0.47
+        -1.17,
+        -2.01,
+        -0.41
       ]
     },
     "Against Heft's direction": {
-      "return a year": -11.5,
+      "return a year": -12.1,
       "swings a year": 17.8,
-      "return per risk": -0.6,
-      "worst loss": -84.6,
-      "return a year without costs": -2.1,
+      "return per risk": -0.63,
+      "worst loss": -85.8,
+      "return a year without costs": -2.7,
       "return per risk against holding": [
-        -1.27,
-        -2.09,
-        -0.58
+        -1.3,
+        -2.12,
+        -0.63
       ]
     },
     "News tone": {
@@ -52,15 +52,15 @@
       "return a year without costs": 3.0
     },
     "Size by Heft's range": {
-      "return a year": 12.0,
-      "swings a year": 17.1,
-      "return per risk": 0.75,
-      "worst loss": -39.4,
-      "return a year without costs": 12.1,
+      "return a year": 11.3,
+      "swings a year": 16.8,
+      "return per risk": 0.72,
+      "worst loss": -41.6,
+      "return a year without costs": 11.5,
       "return per risk against holding": [
-        0.08,
-        -0.08,
-        0.27
+        0.05,
+        -0.11,
+        0.25
       ]
     },
     "Size by recent swings": {
@@ -146,15 +146,15 @@
       "return a year without costs": 3.7
     },
     "Size by Heft's range": {
-      "return a year": -10.7,
-      "swings a year": 20.6,
-      "return per risk": -0.44,
-      "worst loss": -15.8,
-      "return a year without costs": -10.5,
+      "return a year": -9.1,
+      "swings a year": 20.5,
+      "return per risk": -0.36,
+      "worst loss": -15.2,
+      "return a year without costs": -8.9,
       "return per risk against holding": [
-        -0.23,
-        -0.57,
-        0.05
+        -0.15,
+        -0.55,
+        0.12
       ]
     },
     "Size by recent swings": {
@@ -192,10 +192,10 @@
       "Heft's direction": -3.5,
       "Against Heft's direction": -17.6,
       "News tone": -10.5,
-      "Size by Heft's range": -27.3,
+      "Size by Heft's range": -28.3,
       "Size by recent swings": -22.6,
       "Agent": -49.3,
-      "closes inside the range": 74
+      "closes inside the range": 73
     },
     "Euro crisis, Jul to Sep 2011": {
       "Buy and hold": -8.9,
@@ -203,21 +203,21 @@
       "Heft's direction": 2.0,
       "Against Heft's direction": -8.2,
       "News tone": -3.9,
-      "Size by Heft's range": -8.1,
+      "Size by Heft's range": -6.7,
       "Size by recent swings": -9.8,
       "Agent": -9.8,
-      "closes inside the range": 75
+      "closes inside the range": 77
     },
     "Late 2018, Oct to Dec": {
       "Buy and hold": -19.2,
       "Only during the day": -22.0,
-      "Heft's direction": 9.6,
-      "Against Heft's direction": -15.0,
+      "Heft's direction": 19.9,
+      "Against Heft's direction": -22.2,
       "News tone": -0.9,
-      "Size by Heft's range": -14.0,
+      "Size by Heft's range": -14.8,
       "Size by recent swings": -14.8,
       "Agent": -14.8,
-      "closes inside the range": 65
+      "closes inside the range": 67
     },
     "Covid crash, Feb to Mar 2020": {
       "Buy and hold": -15.4,
@@ -225,10 +225,10 @@
       "Heft's direction": 9.2,
       "Against Heft's direction": -13.1,
       "News tone": 0.0,
-      "Size by Heft's range": -6.0,
+      "Size by Heft's range": -6.1,
       "Size by recent swings": -6.4,
       "Agent": -6.4,
-      "closes inside the range": 78
+      "closes inside the range": 80
     }
   }
 }

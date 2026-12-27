@@ -7,8 +7,9 @@ const read = async address => {
 };
 
 const source = {
-  record: () => read("/api/record"),
-  session: day => read(`/api/session?day=${day}`),
+  assets: () => read("/api/assets"),
+  record: asset => read(`/api/record?asset=${asset}`),
+  session: (asset, day) => read(`/api/session?asset=${asset}&day=${day}`),
 
   /** Pass on the prices that the server sends every two seconds. The browser reconnects by itself. */
   listen(heard) {

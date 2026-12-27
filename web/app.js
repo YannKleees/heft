@@ -1,5 +1,8 @@
 const $ = id => document.getElementById(id);
-let past = null,
+const TITLE = document.title,
+  CURRENCY = /-US$/i.test(navigator.language) ? "$" : "\u20ac";
+let names = {},
+  past = null,
   data = null,
   grid = null,
   picked = null,
@@ -13,7 +16,28 @@ let past = null,
   view = null,
   opened = null,
   shown = null,
-  all = false;
+  all = false,
+  busy = "",
+  amount = 500,
+  tall = 0;
+
+/** What the browser remembers between visits. Some browsers do not allow it. */
+const memory = {
+  get(name) {
+    try {
+      return localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  set(name, value) {
+    try {
+      localStorage.setItem(name, value);
+    } catch {
+      // Then the next visit starts from the beginning.
+    }
+  },
+};
 
 const make = (tag, text = "", name = "") =>
   Object.assign(document.createElement(tag), { textContent: text, className: name });
@@ -37,6 +61,13 @@ function until(time) {
       : `${minutes} min`;
 }
 
+/** Change a text only when it is new, so that a selection survives. */
+const say = (id, text) => {
+  if ($(id).textContent !== text) $(id).textContent = text;
+};
+/** Name the asset at the start of a sentence. */
+const called = () => `${data.asset === "NDX" ? "The " : ""}${data.name}`;
+
 const inside = row => row.edges[0] <= row.change && row.change <= row.edges[4];
 /** Look at the session from the moment under the pointer, from now while it runs, or from 9:00. */
 function paint(fresh = false) {
@@ -52,55 +83,167 @@ function paint(fresh = false) {
       }
     : data;
   grid = drawChart($("chart"), seen, view, picked, fresh);
+  if (fresh) tall = 0;
+  drawAnswer(seen);
 }
+
+/** Read an amount like 500, 1,000 or 1.000,50. Anything else gives null. */
+function readAmount(text) {
+  const plain = text.replace(/[\s'\u2019\u20ac$]/g, "").replace(/[.,](?=\d{3}(\D|$))/g, "");
+  const value = /^\d+([.,]\d{0,2})?$/.test(plain) ? Number(plain.replace(",", ".")) : 0;
+  return value >= 1 && value <= 1e7 ? value : null;
+}
+
+/** Write money, small amounts with cents. */
+function money(value, digits = amount < 100 ? 2 : 0) {
+  return (
+    CURRENCY + Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  );
+}
+
+/** Say whether the move is normal and what the range means in money. */
+function drawAnswer(seen) {
+  const done = seen.result !== null,
+    [time, move] = done ? [seen.closing, seen.result] : (seen.tick ?? seen.price.at(-1) ?? [seen.at, seen.gap]),
+    night = new Date(time) < new Date(seen.nine),
+    unit = night ? "nights" : "days",
+    sizes = night ? seen.nights : seen.days,
+    share = sizes.filter(one => one >= Math.abs(move)).length / sizes.length,
+    still = Math.abs(move) < 0.05 || !sizes.length,
+    verdict = share >= 0.3 ? "normal" : share >= 0.1 ? "larger than usual" : "unusual",
+    way = Math.abs(move) < 0.05 ? "unchanged" : `${move < 0 ? "down" : "up"} ${Math.abs(move).toFixed(1)}%`;
+  say(
+    "verdict",
+    `${called()} ${done ? `closed ${way}` : `is ${way} since the last close`}.${still ? "" : ` That is ${verdict}.`}`,
+  );
+  const often = Math.min(9, Math.round(10 * share));
+  say(
+    "share",
+    still
+      ? ""
+      : share >= 0.1
+        ? `${often} of 10 ${unit} ${often === 1 ? "moves" : "move"} at least this much.`
+        : share
+          ? `Only 1 of ${Math.round(1 / share)} ${unit} moves this much.`
+          : `None of the last ${sizes.length} ${unit} moved this much.`,
+  );
+  const [low, high] = [view.low, view.high].map(edge => {
+    const value = (amount * edge) / 100,
+      text = money(value);
+    return /[1-9]/.test(text) ? (value < 0 ? "\u2212" : "+") + text : text;
+  });
+  say("lead", done ? "" : "With ");
+  say(
+    "worth",
+    done
+      ? ` became ${money(amount * (1 + move / 100), 2)}, the forecast was ${low} to ${high}.`
+      : `, 8 of 10 days like this end between ${low} and ${high} since the last close.`,
+  );
+  // The strip only grows, otherwise the chart would jump when a number gets shorter.
+  $("answer").style.setProperty("--tall", `${tall}px`);
+  tall = Math.max(tall, $("answer").offsetHeight);
+  $("answer").style.setProperty("--tall", `${tall}px`);
+}
+
+/** Give the field for the amount the width of its text. */
+function fit() {
+  $("amount").style.width = `${Math.max(1, $("amount").value.length) + 0.05}ch`;
+}
+
+$("amount").oninput = () => {
+  const value = readAmount($("amount").value);
+  $("amount").ariaInvalid = value === null;
+  fit();
+  if (value === null) return;
+  amount = value;
+  memory.set("amount", amount);
+  if (data) paint();
+};
+$("amount").onblur = () => {
+  $("amount").value = amount;
+  $("amount").ariaInvalid = false;
+  fit();
+};
+$("amount").onkeydown = event => {
+  if (event.key === "Enter") $("amount").blur();
+};
 
 /** Say what the price does and what comes next. */
 function drawStatus() {
+  if (busy) return ($("when").textContent = busy);
+  if (playing) return;
   const now = new Date(),
+    move = live?.moves[data.name],
     opening = new Date(data.opening) > now;
   if (data.result !== null) return ($("when").textContent = "");
   const next = opening ? `Opens in ${until(data.opening)}` : `Closes in ${until(data.closing)}`;
   $("when").textContent =
     new Date(data.closing) < now
       ? "Waiting for the official close"
-      : now - heard > 15000
+      : move === undefined || now - heard > 15000
         ? `${next}. No live price, last one from ${moment(data.tick?.[0] ?? data.price.at(-1)[0])}`
-        : `${price(data, live.move)} now. ${next}`;
+        : `${price(data, move)} now. ${next}`;
 }
 
-/** Show what other markets do. */
+/** Show what other markets do. The lines stay when only prices change, so that they can be clicked at any time. */
 function drawMarkets() {
+  const others = Object.entries(data.others).filter(one => one[1].length),
+    lines = $("others");
   $("night").textContent =
-    `The Nasdaq 100 moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The others since the last close:`;
-  $("others").replaceChildren(
-    ...Object.entries(data.others).map(([name, values]) => {
-      const line = make("li", name);
-      line.insertAdjacentHTML("beforeend", spark(values));
-      line.append(make("b", signed(values.at(-1))));
-      return line;
-    }),
-  );
+    `${called()} moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The others since the last close:`;
+  if ([...lines.children].map(line => line.dataset.name).join() !== others.map(one => one[0]).join())
+    lines.replaceChildren(
+      ...others.map(([name]) => {
+        const asset = Object.keys(names).find(id => names[id] === name),
+          line = make("li"),
+          row = make(asset ? "button" : "div");
+        line.dataset.name = name;
+        row.append(make("span", name), make("span"), make("b"));
+        if (asset)
+          row.onclick = () => {
+            $("markets").focus();
+            change(asset);
+          };
+        line.append(row);
+        return line;
+      }),
+    );
+  others.forEach(([, values], i) => {
+    const [, line, move] = lines.children[i].firstChild.children;
+    line.innerHTML = spark(values);
+    move.textContent = signed(values.at(-1));
+  });
 }
 
 /** Redraw everything for the session on screen. */
 function draw(fresh = false) {
-  $("day").textContent = `, ${short(data.day)}`;
+  $("name").textContent = data.name;
+  $("asset").value = data.asset;
+  $("day").textContent = ` ${short(data.day)}`;
   $("back").disabled = data.day === past.sessions[0]?.day;
   $("next").disabled = $("live").disabled = data.day === past.coming;
-  if (live) follow();
+  $("replay").hidden = !past.sessions.length;
+  if (!follow()) document.title = TITLE;
   paint(fresh);
   drawStatus();
   drawMarkets();
   drawNews();
   drawRecord();
+  drawProof();
 }
 
 /** Put the newest price into the session on screen. Until 9:00 the forecast itself moves with it. */
 function follow() {
-  if (data.day !== past.coming || data.result !== null || live.time > data.closing) return false;
-  if (live.time < data.nine) Object.assign(data, rebase(data, +new Date(live.time)), { gap: live.move });
-  data.tick = [live.time, live.move];
-  Object.entries(live.others).forEach(([name, move]) => data.others[name].splice(-1, 1, move));
+  const move = live?.moves[data.name];
+  if (move === undefined || data.day !== past.coming || data.result !== null || live.time > data.closing) return false;
+  // After a break the session just loaded can be newer than the last live price.
+  if (new Date(live.time) < new Date(data.price.at(-1)?.[0] ?? data.at) - 15000) return false;
+  if (live.time < data.nine) Object.assign(data, rebase(data, +new Date(live.time), move));
+  data.tick = [live.time, move];
+  Object.entries(data.others).forEach(([name, values]) => {
+    if (live.moves[name] !== undefined) values.splice(-1, 1, live.moves[name]);
+  });
+  document.title = `${price(data, move)} ${data.name}, Heft`;
   return true;
 }
 
@@ -112,15 +255,15 @@ function listen() {
     if (!data || !follow()) return;
     paint();
     drawMarkets();
-    document.title = `${price(data, live.move)} Heft`;
   });
-  setInterval(() => data && !playing && drawStatus(), 1000);
+  setInterval(() => data && drawStatus(), 1000);
 }
 
 /** Play a finished session from the forecast to the close in ten seconds. */
 async function replay() {
   if (playing) return stop();
-  if (data.result === null) await load(past.sessions.at(-1).day);
+  if (data.result === null) await load(data.asset, past.sessions.at(-1).day);
+  if (data.result === null || busy) return;
   const me = (playing = performance.now()),
     from = +new Date(data.at),
     to = +new Date(data.closing),
@@ -153,8 +296,14 @@ function stop() {
 function drawNews() {
   const count = data.stories.filter(one => one.time <= data.nine).length,
     events = data.events.map(one => `${one.title.replace(/ [mqy]\/[mqy]$/, "")} at ${clock(one.time)}`);
+  const weight =
+    data.asset === "NDX"
+      ? `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.`
+      : data.stories.length
+        ? `${data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`} about ${data.name}. Heft gives ${data.stories.length === 1 ? "it" : "them"} no weight, because on ${past.stocks.news["stock days with news"].toLocaleString("en")} company days news before the opening improved nothing.`
+        : `No headlines about ${data.name} since the last close.`;
   $("shift").textContent =
-    `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.${events.length ? ` US data today: ${events.join(", ")}.` : ""}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`;
+    `${weight}${events.length ? ` US data today: ${events.join(", ")}.` : ""}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`;
   $("more").textContent = `Show all ${data.stories.length}`;
   $("more").hidden = all || data.stories.length < 6;
   const late = data.day === past.coming ? data.stories.filter(one => one.time > opened) : [];
@@ -192,9 +341,11 @@ function drawNews() {
 /** List the past sessions, the latest first. The one on screen is marked. */
 function drawRecord() {
   const hits = past.sessions.filter(inside).length;
-  $("hits").textContent =
-    `${hits} of the last ${past.sessions.length} closes landed inside, ${Math.round((100 * hits) / past.sessions.length)}%. The target is 80%. The block is the real close, hollow when it missed.${past.sessions.some(row => row.live) ? " A dot marks forecasts written down before the opening." : ""}`;
-  if (listed !== past.coming) {
+  $("hits").textContent = !past.sessions.length
+    ? "No finished sessions yet."
+    : `${hits} of the last ${past.sessions.length} closes landed inside, ${Math.round((100 * hits) / past.sessions.length)}%. The target is 80%. The block is the real close, hollow when it missed.${past.sessions.some(row => row.live) ? " A dot marks forecasts written down before the opening." : ""}`;
+  const list = `${past.asset} ${past.coming} ${past.sessions.length}`;
+  if (listed !== list) {
     const most = Math.max(...past.sessions.flatMap(row => [...row.edges, row.change].map(Math.abs)));
     $("sessions").replaceChildren(
       ...past.sessions
@@ -206,13 +357,13 @@ function drawRecord() {
           button.ariaLabel = `${date(row.day)}: closed ${signed(row.change)}, ${inside(row) ? "inside" : "outside"} the range${row.live ? ", written down in advance" : ""}`;
           button.dataset.day = row.day;
           if (row.live) button.className = "live";
-          button.onclick = () => load(row.day);
+          button.onclick = () => load(data.asset, row.day);
           line.append(button);
           return line;
         })
         .reverse(),
     );
-    listed = past.coming;
+    listed = list;
   }
   document.querySelectorAll("#sessions button").forEach(one => {
     one.ariaCurrent = one.dataset.day === data.day;
@@ -272,11 +423,77 @@ $("plot").onpointerleave = () => {
   paint();
 };
 
-/** Explain the long tests and the chart. */
+const percent = one => `${(100 * one[0]).toFixed(0)}%`;
+const READING = `<details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. After 9:00 in New York the pink part starts at the current price and the dashed lines keep the first forecast. Point at any moment of a session to see the range of that moment. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
+
+/** Write a table that compares Heft with simple forecasts. */
+function compare(scores, title, names) {
+  const rows = Object.entries(names).map(
+    ([name, label]) =>
+      `<tr><td>${label}</td><td>${percent(scores[name].inside)}</td><td>${scores[name].penalty[0].toFixed(2)}</td></tr>`,
+  );
+  return `<table><tr><th>${title}</th><th>inside</th><th>penalty</th></tr>${rows.join("")}</table>`;
+}
+
+/** Write a table of the range at every full hour of the session. */
+function byHour(during) {
+  const rows = Object.entries(during)
+    .filter(([hour]) => hour.includes(":"))
+    .map(
+      ([hour, one]) =>
+        `<tr><td>${hour}</td><td>${percent(one.Heft.inside)}</td><td>${one.Heft.penalty[0].toFixed(2)}</td><td>${one["shrinking evenly"].penalty[0].toFixed(2)}</td></tr>`,
+    );
+  return `<table><tr><th>New York time</th><th>inside</th><th>penalty</th><th>if it shrank evenly</th></tr>${rows.join("")}</table>`;
+}
+
+/** Say which forecasts were made in advance. */
+function written() {
+  const count = past.sessions.filter(row => row.live).length;
+  return `${count ? `${count} ${count === 1 ? "forecast was" : "forecasts were"} written down before the opening, the others are` : "All past forecasts are"} replays from what was known at 9:00 in New York.`;
+}
+
+/** Explain the tests of the asset on screen. */
 function drawProof() {
+  if ($("tests").dataset.asset === data.asset) return;
+  $("tests").dataset.asset = data.asset;
+  $("tests").innerHTML = (data.asset === "NDX" ? proveIndex() : proveStocks()) + READING;
+}
+
+/** Explain the tests of the rule that all stocks share. */
+function proveStocks() {
+  const { 2026: now, "2010 to 2023": before, "during the session, 2026": during } = past.stocks,
+    strong = "recent price swings and the overnight move",
+    beaten = before["stocks where Heft has a lower penalty"],
+    count = number => number.toLocaleString("en"),
+    names = {
+      Heft: "Heft",
+      [strong]: "Recent swings and the night",
+      "recent price swings": "Recent swings",
+      "volatility index, scaled": "Volatility index, scaled",
+      "same range every day": "Same range daily",
+    };
+  const sizes = Object.entries(before["by size of the overnight move, 1 is a usual day"]).map(
+    ([size, one]) =>
+      `<tr><td>${size[0].toUpperCase()}${size.slice(1)}</td><td>${count(one["stock days"])}</td><td>${percent(one.inside)}</td></tr>`,
+  );
+  return `<p>In 2026, ${percent(now.Heft.inside)} of closes landed inside the range. The target is 80%.</p>
+    ${compare(now, `${count(now["stock days"])} stock days`, names)}
+    <p>All stocks share one rule. It learned until 2023 and never saw 2026.</p>
+    <p>The penalty counts width and misses, so lower is better. Heft has the lowest, but the lead over the best simple rule is small. In 2010 to 2023 it won for ${beaten[strong]} of ${before.stocks} companies against that rule and for ${beaten["recent price swings"]} against recent swings alone.</p>
+    <p>During the session the range follows the price and narrows. On ${count(during["stock days"])} stock days of 2026 it held:</p>
+    ${byHour(during)}
+    <h3>Large overnight moves</h3>
+    <p>After a large move the range gets wider. This is how often it held in 2010 to 2023:</p>
+    <table><tr><th>Times a usual day</th><th>stock days</th><th>inside</th></tr>${sizes.join("")}</table>
+    <p>After a large fall the price fell further on ${percent(before["fell further after a large fall overnight"])} of days, so about a coin flip.</p>
+    <p>${written()} Stock closes are the price of the contract at the close.</p>
+    <details><summary>2010 to 2023</summary>${compare(before, `${count(before["stock days"])} stock days`, names)}</details>`;
+}
+
+/** Explain the tests of the Nasdaq 100. */
+function proveIndex() {
   const trades = past.trades["2008 to 2020"],
     { range, direction, "during the session, 2026": during } = past.tests,
-    share = one => `${(100 * one[0]).toFixed(0)}%`,
     names = {
       Heft: "Heft",
       "volatility index, scaled": "Volatility index, scaled",
@@ -284,36 +501,17 @@ function drawProof() {
       "same range every day": "Same range daily",
       "recent price swings": "Recent swings",
     };
-  const table = scores =>
-    `<table><tr><th>${scores.sessions.toLocaleString("en")} sessions</th><th>inside</th><th>penalty</th></tr>${Object.entries(
-      names,
-    )
-      .map(
-        ([name, label]) =>
-          `<tr><td>${label}</td><td>${share(scores[name].inside)}</td><td>${scores[name].penalty[0].toFixed(2)}</td></tr>`,
-      )
-      .join("")}</table>`;
-  const live = past.sessions.filter(row => row.live).length;
-  $("tests").innerHTML =
-    `<p>In 2026, ${share(range["2026"].Heft.inside)} of closes landed inside the range. The target is 80%.</p>
+  const table = scores => compare(scores, `${scores.sessions.toLocaleString("en")} sessions`, names);
+  return `<p>In 2026, ${percent(range["2026"].Heft.inside)} of closes landed inside the range. The target is 80%.</p>
     ${table(range["2026"])}
     <p>Misses are as frequent as promised (Kupiec test, p = ${range["2010 to 2020"]["coverage tests"]["as frequent as promised"].toFixed(2)}) and do not follow each other (Christoffersen test, p = ${range["2010 to 2020"]["coverage tests"].independent.toFixed(2)}) in 2010 to 2020.</p>
     <p>The penalty counts width and misses, so lower is better. Heft has the lowest.</p>
     <p>During the session the range follows the price and narrows. In ${during.sessions} sessions of 2026 it held:</p>
-    <table><tr><th>New York time</th><th>inside</th><th>penalty</th><th>if it shrank evenly</th></tr>${Object.entries(
-      during,
-    )
-      .filter(([hour]) => hour !== "sessions")
-      .map(
-        ([hour, one]) =>
-          `<tr><td>${hour}</td><td>${share(one.Heft.inside)}</td><td>${one.Heft.penalty[0].toFixed(2)}</td><td>${one["shrinking evenly"].penalty[0].toFixed(2)}</td></tr>`,
-      )
-      .join("")}</table>
-    <p>The direction is nothing special: right ${share(direction["2026"].right)} of the time, while expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p>
+    ${byHour(during)}
+    <p>The direction is nothing special: right ${percent(direction["2026"].right)} of the time, while expecting the overnight move to last was right ${percent(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p>
     <p>Trading on it does not pay. A simulated trader who followed the direction from 2008 to 2020 lost ${Math.abs(trades["Heft's direction"]["return a year"])}% a year after costs, while simply holding earned ${trades["Buy and hold"]["return a year"]}%.</p>
-    <p>${live ? `${live} forecasts were written down before the opening, the others are` : "All past forecasts are"} replays from what was known at 9:00 in New York. The overnight move is already in the price at the opening, so this is no way to make money.</p>
-    <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}</details>
-    <details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. After 9:00 in New York the pink part starts at the current price and the dashed lines keep the first forecast. Point at any moment of a session to see the range of that moment. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
+    <p>${written()} The overnight move is already in the price at the opening, so this is no way to make money.</p>
+    <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}</details>`;
 }
 
 /** Ask for data. When there is no answer, say so and try again until the answer is no longer needed. */
@@ -322,7 +520,7 @@ async function ask(question, needed = () => true) {
     try {
       return await question();
     } catch {
-      if (needed()) $("when").textContent = "The data did not load. Trying again in 10 seconds";
+      if (needed()) $("when").textContent = busy = "The data did not load. Trying again in 10 seconds";
       await new Promise(done => setTimeout(done, 10000));
     }
   }
@@ -331,23 +529,32 @@ async function ask(question, needed = () => true) {
 /** Time of the latest headline. */
 const newest = () => data.stories.reduce((latest, one) => (one.time > latest ? one.time : latest), data.start);
 
-/** Open one session. */
-async function load(day) {
-  const me = ++asked;
-  wanted = day;
-  const answer = await ask(
-    () => source.session(day),
-    () => me === asked,
-  );
-  if (me !== asked) return;
+/** Open one session of an asset. Without a day it is the coming one, with a fresh record. */
+async function load(asset, day) {
+  const me = ++asked,
+    mine = () => me === asked,
+    known = past?.asset === asset ? past : null;
+  wanted = { asset, day: day ?? known?.coming };
+  busy = known ? "" : `Loading ${names[asset]}`;
+  if (!data) $("name").textContent = names[asset];
+  if (busy) $("when").textContent = busy;
+  const record = day ? known : await ask(() => source.record(asset), mine);
+  if (!mine()) return;
+  wanted.day = day ?? record.coming;
+  const answer = await ask(() => source.session(asset, wanted.day), mine);
+  if (!mine()) return;
   if (playing) stop();
-  const same = data?.day === day,
+  const switched = data?.asset !== asset,
+    same = !switched && data.day === answer.day,
     stepping = document.activeElement.parentElement?.tagName === "HEADER";
+  past = record;
   data = answer;
+  busy = "";
   if (!same) {
     picked = travel = null;
     all = false;
   }
+  if (switched) opened = null;
   // Headlines that arrive from now on are marked as new until the news were opened.
   if (data.day === past.coming) opened ??= newest();
   draw(!same);
@@ -356,15 +563,29 @@ async function load(day) {
 
 /** Go some sessions back or ahead, also when the last one is still loading. */
 function step(by) {
+  if (wanted.asset !== past.asset) return;
   const days = [...past.sessions.map(one => one.day), past.coming],
-    day = days[days.indexOf(wanted) + by];
-  if (day) load(day);
+    day = days[days.indexOf(wanted.day) + by];
+  if (day) load(past.asset, day);
+}
+
+/** Switch to another asset and remember it. */
+function change(asset) {
+  if (playing) stop();
+  memory.set("asset", asset);
+  try {
+    history.replaceState(null, "", `?stock=${asset}${location.hash}`);
+  } catch {
+    // Some embedded pages may not change their address.
+  }
+  load(asset);
 }
 
 $("back").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("replay").onclick = replay;
-$("live").onclick = () => load(past.coming);
+$("live").onclick = () => load(wanted.asset);
+$("asset").onchange = () => change($("asset").value);
 $("more").onclick = () => {
   all = true;
   drawNews();
@@ -382,20 +603,24 @@ document.onkeydown = event => {
   if (event.key === "Escape" && location.hash) location.hash = "";
 };
 window.onhashchange = mark;
+window.onresize = () => {
+  tall = 0;
+};
 mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));
 
 (async () => {
-  past = await ask(source.record);
-  drawProof();
+  names = await ask(source.assets);
+  $("asset").replaceChildren(...Object.entries(names).map(([asset, name]) => new Option(name, asset)));
+  amount = readAmount(memory.get("amount") ?? "") ?? amount;
+  $("sign").textContent = CURRENCY;
+  $("amount").onblur();
+  const linked = new URLSearchParams(location.search).get("stock")?.toUpperCase(),
+    first = [linked, memory.get("asset"), "NVDA"].find(asset => Object.hasOwn(names, asset ?? ""));
+  $("asset").value = first ?? Object.keys(names)[0];
   listen();
-  await load(past.coming);
-  setInterval(async () => {
-    const following = () => !document.hidden && wanted === past.coming;
-    if (!following()) return;
-    const latest = await ask(source.record, following);
-    if (!latest || !following()) return;
-    past = latest;
-    load(past.coming);
+  await load($("asset").value);
+  setInterval(() => {
+    if (!document.hidden && !busy && wanted.asset === data.asset && wanted.day === past.coming) load(data.asset);
   }, 60000);
 })();

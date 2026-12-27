@@ -3,32 +3,34 @@
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Lock
 
 import pandas as pd
 
 from heft import agenda, download, news, prices
+from heft.assets import ASSETS, NASDAQ, OTHERS
 
 WRITTEN = "https://raw.githubusercontent.com/YannKleees/heft/main/data/live.json"  # updated by GitHub before every opening
-OTHERS = {
-    "S&P 500": "xyz:SP500", "Nvidia": "xyz:NVDA", "Apple": "xyz:AAPL", "Alphabet": "xyz:GOOGL",
-    "Oil": "xyz:CL", "Gold": "xyz:GOLD",
-}
+DATA = Path(__file__).parent.parent / "data"
+COINS = {one.name: one.coin for one in ASSETS.values()} | OTHERS
 
 
 class Sources:
     """
     The newest prices, headlines, official values and events.
 
-    After :meth:`refresh` it holds: line, the price of the Nasdaq contract, others, the prices of other markets,
-    news, close, fear, swings,
-    agenda and written, the forecasts that were stored in advance.
+    After :meth:`refresh` it holds: candles, the prices of every contract, news, agenda, close, the official values of the
+    Nasdaq 100, fear, the volatility index, and written, the forecasts that were stored in advance.
     """
 
     def __init__(self):
         """Start empty."""
         self.lock, self.ticking = Lock(), Lock()
-        self.mids, self.asked = {}, 0
+        self.mids, self.asked, self.candles = {}, 0, {}
+        self.saved = pd.read_csv(DATA / "stocks_2026.csv", index_col=["stock", "date"], parse_dates=["date"])["swing"]
+        index = pd.read_csv(DATA / "swings.csv", index_col=0, parse_dates=True)["swing"]
+        self.saved = pd.concat([self.saved, pd.concat({NASDAQ: index})])
         self.loaded = {self.slow: 0, self.fast: 0}
 
     def slow(self):
@@ -37,10 +39,8 @@ class Sources:
             jobs = [
                 pool.submit(news.archive), pool.submit(agenda.refresh),
                 pool.submit(prices.official, "NASDAQ100"), pool.submit(prices.official, "VXNCLS"),
-                pool.submit(prices.bars, prices.NASDAQ, "1h", pd.Timestamp.now("UTC") - pd.Timedelta(days=100)),
             ]
-            self.archive, self.agenda, self.close, self.fear, hourly = [job.result() for job in jobs]
-        self.swings = prices.swings(prices.daily(hourly))
+            self.archive, self.agenda, self.close, self.fear = [job.result() for job in jobs]
 
         try:
             self.written = json.loads(download.read(WRITTEN, timeout=10, tries=1))
@@ -51,21 +51,43 @@ class Sources:
         """Load prices and the newest headlines."""
         with ThreadPoolExecutor() as pool:
             missed, feeds = pool.submit(news.live, self.archive["time"].iloc[-1]), pool.submit(news.collect)
-            self.line, *lines = pool.map(self.history, [prices.NASDAQ, *OTHERS.values()])
-        self.others = dict(zip(OTHERS, lines, strict=True))
+            self.candles = dict(zip(COINS.values(), pool.map(self.history, COINS.values()), strict=True))
         found = pd.concat([self.archive, missed.result(), feeds.result()])
         self.news = found.sort_values("time").drop_duplicates(["title", "source"], ignore_index=True)
 
     def history(self, coin):
         """
-        Load the price of a contract until now. The last candle is still open and gets the time of this moment.
+        Load the price of a contract until now, after the first time only what is new.
+
+        The last candle is still open and gets the time of this moment.
+
+        :param coin: name of the contract
+        :return: DataFrame, see prices.bars
+        """
+        now, known = pd.Timestamp.now("UTC"), self.candles.get(coin)
+        start = now - pd.Timedelta(days=52) if known is None else known.index[-1] - pd.Timedelta(hours=1)
+        new = prices.bars(coin, "15m", start)
+        new.index = new.index.where(new.index <= now, now)
+        return new if known is None else pd.concat([known[known.index < new.index[0]], new])
+
+    def line(self, coin):
+        """
+        Give the price of a contract.
 
         :param coin: name of the contract
         :return: Series by time
         """
-        now = pd.Timestamp.now("UTC")
-        line = prices.bars(coin, "15m", now - pd.Timedelta(days=52))["close"]
-        return line.set_axis(line.index.where(line.index <= now, now))
+        return self.candles[coin]["close"]
+
+    def swings(self, asset):
+        """
+        Give the swings of an index or stock, those of the last weeks measured on its contract.
+
+        :param asset: key in ASSETS
+        :return: Series by session date
+        """
+        new = prices.swings(prices.daily(self.candles[ASSETS[asset].coin], "15min"))
+        return self.saved[asset].combine_first(new)
 
     def tick(self):
         """

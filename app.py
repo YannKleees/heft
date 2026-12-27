@@ -13,9 +13,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from heft import forecast
+from heft.assets import ASSETS, NASDAQ
 from heft.desk import Desk
-from heft.sessions import Sessions
+from heft.sessions import FIGURES, Sessions
 from heft.sources import Sources
 
 ROOT = Path(__file__).parent
@@ -28,39 +28,74 @@ async def lifespan(app):
 
     :param app: the web app
     """
-    app.state.sources = Sources()
-    app.state.sources.refresh()
-    app.state.sessions = Sessions(app.state.sources, Desk(), forecast.load())
-    app.state.sessions.record()
-    Thread(target=app.state.sources.watch, daemon=True).start()
+    sources, desk = Sources(), Desk()
+    sources.refresh()
+    app.state.sessions = {asset: Sessions(sources, desk, asset) for asset in ASSETS}
+    for one in app.state.sessions.values():
+        one.record()
+    Thread(target=sources.watch, daemon=True).start()
     yield
 
 
 app = FastAPI(title="Heft", lifespan=lifespan)
 
 
+def tests():
+    """
+    Read the long tests.
+
+    :return: dict with the tests of the index, the simulated trades and the tests of the stocks
+    """
+    names = {"tests": "results", "trades": "trades", "stocks": "stocks"}
+    return {name: json.loads((FIGURES / f"{file}.json").read_text()) for name, file in names.items()}
+
+
+def find(asset):
+    """
+    Look up an index or stock.
+
+    :param asset: key in ASSETS
+    :return: its Sessions
+    """
+    if asset not in ASSETS:
+        raise HTTPException(404, "Heft does not know this stock.")
+    return app.state.sessions[asset]
+
+
+@app.get("/api/assets")
+def assets():
+    """
+    List what can be forecast.
+
+    :return: dict of names
+    """
+    return {asset: one.name for asset, one in ASSETS.items()}
+
+
 @app.get("/api/record")
-def record():
+def record(asset: str = NASDAQ):
     """
     Show how good the forecasts were.
 
+    :param asset: key in ASSETS
     :return: dict with the finished sessions, the coming session and the long tests
     """
-    return app.state.sessions.overview()
+    return find(asset).overview() | tests()
 
 
 @app.get("/api/session")
-def session(day: str):
+def session(day: str, asset: str = NASDAQ):
     """
     Show one session: the night before, the forecast and what happened.
 
     :param day: session date
+    :param asset: key in ASSETS
     :return: dict, see Sessions.show
     """
     day = pd.to_datetime(day, errors="coerce")
-    if day not in app.state.sessions.days():
+    if day not in find(asset).days():
         raise HTTPException(404, "There was no session on this day.")
-    return app.state.sessions.show(day)
+    return find(asset).show(day)
 
 
 @app.get("/api/live")
@@ -72,7 +107,7 @@ async def live():
     """
     async def ticks():
         while True:
-            if tick := await run_in_threadpool(app.state.sessions.tick):
+            if tick := await run_in_threadpool(app.state.sessions[NASDAQ].tick):
                 yield f"data: {json.dumps(tick)}\n\n"
             await asyncio.sleep(2)
 
