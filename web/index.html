@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="style.css">
   <script src="chart.js" defer></script>
   <script src="server.js" defer></script>
+  <script src="page-flip.js" defer></script>
+  <script src="paper.js" defer></script>
+  <script src="hint.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -20,6 +23,7 @@
     <button id="replay">Replay</button>
     <button id="live">Latest</button>
     <p id="when" role="status">Loading prices and news</p>
+    <button id="help" aria-label="Explain this page" aria-pressed="false">?</button>
   </header>
 
   <div id="answer">
@@ -31,11 +35,9 @@
 
   <aside>
     <a href="#" aria-label="Hide details">×</a>
-    <section id="news" tabindex="-1" aria-labelledby="h-news">
-      <h2 id="h-news">News</h2>
-      <p id="shift"></p>
-      <ul id="stories"></ul>
-      <button id="more"></button>
+    <section id="news" tabindex="-1" aria-label="News">
+      <div id="book"></div>
+      <p><button id="turn-back" aria-label="Page before">‹</button><span id="page" role="status"></span><button id="turn" aria-label="Next page">›</button></p>
     </section>
     <section id="record" tabindex="-1" aria-labelledby="h-record">
       <h2 id="h-record">Track record</h2>
@@ -52,6 +54,8 @@
       <div id="tests"></div>
     </section>
   </aside>
+
+  <div id="hint" hidden><svg aria-hidden="true"></svg><p role="status" hidden></p></div>
 
   <footer>
     <nav aria-label="Details"><a href="#news">News<span id="fresh"></span></a><a href="#record">Track record</a><a href="#markets">Markets</a><a href="#proof">How good is it</a></nav>

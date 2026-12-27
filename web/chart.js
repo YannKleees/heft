@@ -252,13 +252,6 @@ function drawChart(svg, data, view, picked, fresh) {
     split = m.night * cell - 1,
     open = m.column(+new Date(data.opening)) * cell - 1,
     right = m.width - m.label + (m.small ? 12 : 24);
-  // The corner below the start of the forecast is free as long as the session has not begun.
-  const hint =
-    done || view.time > m.at || m.height < 320 || open - split < 90
-      ? []
-      : m.small
-        ? ["more likely", "Darker is"]
-        : ["Darker is more likely"];
   const found = findPlace(m, edge),
     spot = picked ? m.column(+new Date(picked.time)) * cell + side / 2 : null,
     last = m.known.at(-1),
@@ -270,7 +263,6 @@ function drawChart(svg, data, view, picked, fresh) {
     <line x1="0" x2="${right - 12}" y1="${zero}" y2="${zero}" class="zero"/>
     ${line(split, "made")}${open - split > 12 ? line(open, "open") : ""}
     ${words(split - 8, first + 9, fixed ? "Forecast made" : `Now ${price(data, data.gap)}`, 'text-anchor="end"')}
-    ${hint.map((text, i) => words(split + 8, end - 6 - 18 * i, text)).join("")}
     ${open + 68 < right || !m.small ? words(open + 8, first + 9, "Opening") : ""}
     ${data.tick ? `<circle cx="${m.column(last[0]) * cell + side / 2}" cy="${top(m.row(last[1])) + side / 2}" r="${side}" class="now"/>` : ""}
     ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${side + 6}" height="${side + 6}" rx="3" class="result"/>` : ""}
@@ -282,6 +274,29 @@ function drawChart(svg, data, view, picked, fresh) {
     `${data.name} since the last close at ${price(data, 0)}. Likely close ${price(data, view.low)} to ${price(data, view.high)}. The chance of a higher close is ${Math.round(100 * view.chance)}%.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,
   );
   return m;
+}
+
+/** Draw the price around a story in blocks, black before it and pink after it. Without a moment it is the whole price. */
+function trace(prices, moment = null, rows = 14) {
+  const times = prices.map(one => +new Date(one[0])),
+    moves = prices.map(one => one[1]),
+    hour = 36e5,
+    from = moment ? Math.max(times[0], moment - 3 * hour) : times[0],
+    to = moment ? Math.min(times.at(-1), moment + 5 * hour) : times.at(-1),
+    columns = 64;
+  if (!(to > from)) return "";
+  const at = column => from + ((to - from) * column) / columns,
+    values = Array.from({ length: columns + 1 }, (_, i) => between(times, moves, at(i))),
+    middle = (Math.min(...values) + Math.max(...values)) / 2,
+    reach = Math.max(0.25, (Math.max(...values) - Math.min(...values)) / 2),
+    row = move => Math.round(((middle + reach - move) / (2 * reach)) * (rows - 1));
+  let blocks = "";
+  for (let i = 0; i < columns; i++) {
+    const [top, end] = [row(values[i]), row(values[i + 1])].sort((a, b) => a - b);
+    for (let y = top; y <= end; y++)
+      blocks += `<rect x="${5 * i}" y="${5 * y}" width="4" height="4" rx="0.8" class="${moment && at(i) >= moment ? "p3" : "ink"}"/>`;
+  }
+  return `<svg class="trace" viewBox="0 0 ${5 * columns} ${5 * rows}" aria-hidden="true">${blocks}</svg>`;
 }
 
 /** Draw a small line for another market. */

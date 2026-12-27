@@ -68,6 +68,7 @@ python rebuild.py              # makes the saved sessions from all raw sources, 
 | `heft/market.py`, `forecast.py` | Trading calendar and the arithmetic of the forecast |
 | `heft/sessions.py` | Makes, stores and checks the forecasts |
 | `app.py`, `daily.py` | Start the dashboard, write down the forecasts of the day |
+| `web/paper.js`, `web/hint.js` | The news as a newspaper, the arrows behind the "?" button |
 | `export.py`, `web/demo.js` | The demo: saved forecasts, live prices fetched by the browser |
 | `stocks.py`, `evaluate.py`, `trade.py`, `rebuild.py` | Learn and test, simulate trading, make the data |
 | `plots.py` | Draws the charts from the saved results |
@@ -229,6 +230,8 @@ A broker or bank app could show "Is this move normal?" next to a stock its custo
 | [DistilRoBERTa financial news](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) by Manuel Romero, [converted](https://huggingface.co/Xenova/distilroberta-finetuned-financial-news-sentiment-analysis) by Xenova | Tone | Apache 2.0 |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish | Merging stories | MIT |
 | [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu | Font | OFL 1.1 |
+| [Newsreader](https://github.com/productiontype/Newsreader) by Production Type | Font of the newspaper | OFL 1.1 |
+| [StPageFlip](https://github.com/Nodlik/StPageFlip) by Nodlik | Turning pages of the newspaper | MIT |
 
 Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshot, no headlines are stored in this repository.
 

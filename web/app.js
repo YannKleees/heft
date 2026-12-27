@@ -15,8 +15,6 @@ let names = {},
   playing = 0,
   view = null,
   opened = null,
-  shown = null,
-  all = false,
   busy = "",
   amount = 500,
   tall = 0;
@@ -310,49 +308,20 @@ function stop() {
   drawStatus();
 }
 
-/** List the stories of the night, first the five that matter most. Pointing at one marks its time in the chart. */
+/** Count the new stories and print the paper when it is open. */
 function drawNews() {
   const count = data.stories.filter(one => one.time <= data.nine).length,
-    events = data.events.map(one => `${one.title.replace(/ [mqy]\/[mqy]$/, "")} at ${clock(one.time)}`);
+    late = data.day === past.coming ? data.stories.filter(one => one.time > opened) : [];
+  $("fresh").textContent = late.length ? `${late.length} new` : "";
+  if (location.hash !== "#news") return paper.close();
   const weight =
     data.asset === "NDX"
       ? `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.`
-      : data.stories.length
-        ? `${data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`} about ${data.name}. Heft gives ${data.stories.length === 1 ? "it" : "them"} no weight: on ${past.stocks.news.tested.toLocaleString("en")} company days, news from the day before improved nothing.`
-        : `No headlines about ${data.name} since the last close.`;
-  $("shift").textContent =
-    `${weight}${events.length ? ` US data today: ${events.join(", ")}.` : ""}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`;
-  $("more").textContent = `Show all ${data.stories.length}`;
-  $("more").hidden = all || data.stories.length < 6;
-  const late = data.day === past.coming ? data.stories.filter(one => one.time > opened) : [];
-  $("fresh").textContent = late.length ? `${late.length} new` : "";
-  const sorted = [...late, ...data.stories.filter(one => !late.includes(one))],
-    stories = all ? sorted : sorted.slice(0, 5),
-    text = JSON.stringify(stories);
-  if (text === shown) return;
-  shown = text;
-  $("stories").replaceChildren(
-    ...stories.map(story => {
-      const line = make("li"),
-        link = make("a", story.title);
-      if (/^https?:/.test(story.url))
-        Object.assign(link, { href: story.url, target: "_blank", rel: "noopener noreferrer" });
-      line.append(
-        link,
-        make("span", `${story.source}, ${moment(story.time)}`),
-        make(
-          "span",
-          `Sounds ${story.tone > 0.1 ? "good" : story.tone < -0.1 ? "bad" : "neutral"}${story.move === null ? "" : `, price ${signed(story.move)} half an hour later`}`,
-        ),
-      );
-      const mark = on => () => {
-        picked = on ? story : null;
-        paint();
-      };
-      line.onmouseenter = link.onfocus = mark(true);
-      line.onmouseleave = link.onblur = mark(false);
-      return line;
-    }),
+      : `Heft gives news about stocks no weight. On ${past.stocks.news.tested.toLocaleString("en")} company days, news from the day before improved nothing.`;
+  paper.print(
+    [...late, ...data.stories.filter(one => !late.includes(one))],
+    late,
+    `${weight}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`,
   );
 }
 
@@ -438,8 +407,8 @@ $("plot").onpointermove = event => {
 };
 $("plot").onpointerleave = () => {
   $("tip").hidden = $("cross").hidden = true;
-  if (!travel || playing) return;
-  travel = null;
+  if ((!travel && !picked) || playing) return;
+  picked = travel = null;
   paint();
 };
 
@@ -572,7 +541,6 @@ async function load(asset, day) {
   busy = "";
   if (!same) {
     picked = travel = null;
-    all = false;
   }
   if (switched) opened = null;
   // Headlines that arrive from now on are marked as new until the news were opened.
@@ -622,11 +590,9 @@ $("asset").onpointerdown = $("asset").onfocus = () => {
   }
 };
 $("asset").onchange = () => change($("asset").value);
-$("more").onclick = () => {
-  all = true;
-  drawNews();
-  $("stories").children[5].querySelector("a").focus();
-};
+$("help").onclick = () => data && hint.toggle($("hint").hidden);
+$("turn-back").onclick = () => paper.turn(-1);
+$("turn").onclick = () => paper.turn(1);
 document.querySelectorAll("footer a").forEach(one => {
   one.onclick = () => {
     if (one.hash === location.hash) {
@@ -636,10 +602,11 @@ document.querySelectorAll("footer a").forEach(one => {
   };
 });
 document.onkeydown = event => {
-  if (event.key === "Escape" && location.hash) location.hash = "";
+  if (event.key === "Escape") $("hint").hidden ? location.hash && (location.hash = "") : hint.toggle(false);
   if (!data || event.altKey || event.ctrlKey || event.metaKey || /INPUT|SELECT/.test(event.target.tagName)) return;
-  if (event.key === "ArrowLeft") step(-1);
-  if (event.key === "ArrowRight") step(1);
+  const go = !$("hint").hidden ? hint.step : location.hash === "#news" ? paper.turn : step;
+  if (event.key === "ArrowLeft") go(-1);
+  if (event.key === "ArrowRight") go(1);
 };
 window.onhashchange = () => {
   mark();
@@ -647,10 +614,12 @@ window.onhashchange = () => {
   if (data && location.search) writeAddress();
 };
 window.onresize = () => {
+  hint.toggle(false);
   tall = 0;
 };
 mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));
+new ResizeObserver(() => data && drawNews()).observe($("book"));
 
 (async () => {
   names = await ask(source.assets);
