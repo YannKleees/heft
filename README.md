@@ -71,7 +71,7 @@ Every forecast uses only what was known at 9:00 in New York. For 2010 to 2020 ea
 | --- | --- | --- | --- | --- |
 | **Heft** | 82.7% [81.2, 84.1] | **3.07** | 80.7% [74.3, 87.1] | **4.17** |
 | Volatility index as it is | 93.5% | 3.47 | 95.0% | 4.74 |
-| Same range every day | 87.9% | 3.56 | 76.4% | 4.41 |
+| Same range every day | 87.9% | 3.55 | 76.4% | 4.41 |
 
 These are 2,619 and 140 sessions, 8 June to 24 December 2026. Heft's penalty is clearly lower in the long test. In 2026 it saves 0.57 [0.20, 0.90] against the volatility index and 0.24 [0.00, 0.52] against the same range every day.
 
