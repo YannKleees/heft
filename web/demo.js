@@ -1,7 +1,12 @@
 /* Where the page gets its data from in the demo without a server: saved forecasts, and live prices from the source. */
 
 const source = (() => {
-  const HOMES = ["https://yannkleees.github.io/heft/", ""]; // GitHub exports every hour, the copy beside the page is older
+  // A GitHub job exports the newest forecasts every hour. The second address is a copy that can be older.
+  const HOMES = [
+    "https://raw.githubusercontent.com/YannKleees/heft/demo/",
+    "https://cdn.jsdelivr.net/gh/YannKleees/heft@demo/",
+    "",
+  ];
   const iso = time => `${new Date(time).toISOString().slice(0, 19)}Z`;
   const saved = {};
   let home = null,
