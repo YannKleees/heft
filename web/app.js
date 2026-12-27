@@ -10,7 +10,7 @@ let names = {},
   listed = null,
   wanted = null,
   live = null,
-  heard = 0,
+  heard = Date.now(),
   travel = null,
   playing = 0,
   view = null,
@@ -104,6 +104,7 @@ function money(value, digits = amount < 100 ? 2 : 0) {
 /** Say whether the move is normal and what the range means in money. */
 function drawAnswer(seen) {
   const done = seen.result !== null,
+    over = !done && !playing && new Date(seen.closing) < Date.now(),
     [time, move] = done ? [seen.closing, seen.result] : (seen.tick ?? seen.price.at(-1) ?? [seen.at, seen.gap]),
     night = new Date(time) < new Date(seen.nine),
     unit = night ? "nights" : "days",
@@ -114,7 +115,7 @@ function drawAnswer(seen) {
     way = Math.abs(move) < 0.05 ? "unchanged" : `${move < 0 ? "down" : "up"} ${Math.abs(move).toFixed(1)}%`;
   say(
     "verdict",
-    `${called()} ${done ? `closed ${way}` : `is ${way} since the last close`}.${still ? "" : ` That is ${verdict}.`}`,
+    `${called()} ${done ? `closed ${way}` : over ? `was ${way} at the close` : `is ${way} since the last close`}.${still ? "" : ` That is ${verdict}.`}`,
   );
   const often = Math.min(9, Math.round(10 * share));
   say(
@@ -127,7 +128,8 @@ function drawAnswer(seen) {
           ? `Only 1 of ${Math.round(1 / share)} ${unit} moves this much.`
           : `None of the last ${sizes.length} ${unit} moved this much.`,
   );
-  const [low, high] = [view.low, view.high].map(edge => {
+  const range = over && !travel ? grid.first : view;
+  const [low, high] = [range.low, range.high].map(edge => {
     const value = (amount * edge) / 100,
       text = money(value);
     return /[1-9]/.test(text) ? (value < 0 ? "\u2212" : "+") + text : text;
@@ -137,7 +139,9 @@ function drawAnswer(seen) {
     "worth",
     done
       ? ` became ${money(amount * (1 + move / 100), 2)}, the forecast was ${low} to ${high}.`
-      : `, 8 of 10 days like this end between ${low} and ${high} since the last close.`,
+      : over
+        ? `, the forecast was ${low} to ${high}.`
+        : `, 8 of 10 days like this end between ${low} and ${high} since the last close.`,
   );
   // The strip only grows, otherwise the chart would jump when a number gets shorter.
   $("answer").style.setProperty("--tall", `${tall}px`);
@@ -168,10 +172,17 @@ $("amount").onkeydown = event => {
   if (event.key === "Enter") $("amount").blur();
 };
 
+/** Say what the page waits for. Screen readers announce this, but not every new price. */
+function wait(text) {
+  busy = text;
+  $("when").ariaLive = "polite";
+  $("when").textContent = text;
+}
+
 /** Say what the price does and what comes next. */
 function drawStatus() {
-  if (busy) return ($("when").textContent = busy);
-  if (playing) return;
+  if (busy || playing) return;
+  $("when").ariaLive = "off";
   const now = new Date(),
     move = live?.moves[data.name],
     opening = new Date(data.opening) > now;
@@ -179,10 +190,14 @@ function drawStatus() {
   const next = opening ? `Opens in ${until(data.opening)}` : `Closes in ${until(data.closing)}`;
   $("when").textContent =
     new Date(data.closing) < now
-      ? "Waiting for the official close"
-      : move === undefined || now - heard > 15000
+      ? data.asset === "NDX"
+        ? "Waiting for the official close"
+        : `Closed at ${clock(data.closing)}`
+      : now - heard > 15000
         ? `${next}. No live price, last one from ${moment(data.tick?.[0] ?? data.price.at(-1)[0])}`
-        : `${price(data, move)} now. ${next}`;
+        : move === undefined
+          ? next
+          : `${price(data, move)} now. ${next}`;
 }
 
 /** Show what other markets do. The lines stay when only prices change, so that they can be clicked at any time. */
@@ -300,7 +315,7 @@ function drawNews() {
     data.asset === "NDX"
       ? `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.`
       : data.stories.length
-        ? `${data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`} about ${data.name}. Heft gives ${data.stories.length === 1 ? "it" : "them"} no weight, because on ${past.stocks.news["stock days with news"].toLocaleString("en")} company days news before the opening improved nothing.`
+        ? `${data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`} about ${data.name}. Heft gives ${data.stories.length === 1 ? "it" : "them"} no weight: on ${past.stocks.news["stock days with news"].toLocaleString("en")} company days, news from the day before improved nothing.`
         : `No headlines about ${data.name} since the last close.`;
   $("shift").textContent =
     `${weight}${events.length ? ` US data today: ${events.join(", ")}.` : ""}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`;
@@ -346,7 +361,9 @@ function drawRecord() {
     : `${hits} of the last ${past.sessions.length} closes landed inside, ${Math.round((100 * hits) / past.sessions.length)}%. The target is 80%. The block is the real close, hollow when it missed.${past.sessions.some(row => row.live) ? " A dot marks forecasts written down before the opening." : ""}`;
   const list = `${past.asset} ${past.coming} ${past.sessions.length}`;
   if (listed !== list) {
-    const most = Math.max(...past.sessions.flatMap(row => [...row.edges, row.change].map(Math.abs)));
+    // A few very large days would make all other lines tiny, so they end at the border.
+    const sizes = past.sessions.map(row => Math.max(...[...row.edges, row.change].map(Math.abs))).sort((a, b) => a - b),
+      most = sizes[Math.floor(0.9 * (sizes.length - 1))];
     $("sessions").replaceChildren(
       ...past.sessions
         .map(row => {
@@ -520,7 +537,7 @@ async function ask(question, needed = () => true) {
     try {
       return await question();
     } catch {
-      if (needed()) $("when").textContent = busy = "The data did not load. Trying again in 10 seconds";
+      if (needed()) wait("The data did not load. Trying again in 10 seconds");
       await new Promise(done => setTimeout(done, 10000));
     }
   }
@@ -535,9 +552,9 @@ async function load(asset, day) {
     mine = () => me === asked,
     known = past?.asset === asset ? past : null;
   wanted = { asset, day: day ?? known?.coming };
-  busy = known ? "" : `Loading ${names[asset]}`;
+  busy = "";
   if (!data) $("name").textContent = names[asset];
-  if (busy) $("when").textContent = busy;
+  if (!known) wait(`Loading ${names[asset]}`);
   const record = day ? known : await ask(() => source.record(asset), mine);
   if (!mine()) return;
   wanted.day = day ?? record.coming;
@@ -573,12 +590,17 @@ function step(by) {
 function change(asset) {
   if (playing) stop();
   memory.set("asset", asset);
+  load(asset);
+  writeAddress();
+}
+
+/** Keep the stock in the address, so that it can be shared. */
+function writeAddress() {
   try {
-    history.replaceState(null, "", `?stock=${asset}${location.hash}`);
+    history.replaceState(null, "", `?stock=${wanted.asset}${location.hash}`);
   } catch {
     // Some embedded pages may not change their address.
   }
-  load(asset);
 }
 
 $("back").onclick = () => step(-1);
@@ -602,7 +624,11 @@ document.querySelectorAll("footer a").forEach(one => {
 document.onkeydown = event => {
   if (event.key === "Escape" && location.hash) location.hash = "";
 };
-window.onhashchange = mark;
+window.onhashchange = () => {
+  mark();
+  // The address before may name another stock.
+  if (wanted && location.search) writeAddress();
+};
 window.onresize = () => {
   tall = 0;
 };

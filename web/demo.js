@@ -14,13 +14,13 @@ const source = (() => {
   };
 
   /** Ask Hyperliquid for prices of the contracts. Some networks block it, then there is no answer. */
-  async function hyperliquid(question) {
+  async function hyperliquid(question, seconds = 6) {
     try {
       const reply = await fetch("https://api.hyperliquid.xyz/info", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(question),
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(1000 * seconds),
       });
       return reply.ok ? await reply.json() : null;
     } catch {
@@ -45,7 +45,10 @@ const source = (() => {
   async function record(asset) {
     const [shared, own, others] = await Promise.all(
       ["record", asset, "markets"].map(name => read(`${home}data/${name}.json`)),
-    );
+    ).catch(async error => {
+      await assets(); // the next try takes the place that answers
+      throw error;
+    });
     contracts = shared.contracts;
     saved[asset] = { sessions: own.sessions, name: shared.assets[asset], exported: shared.exported, others };
     return { ...own.record, tests: shared.tests, trades: shared.trades, stocks: shared.stocks };
@@ -58,10 +61,9 @@ const source = (() => {
       data = structuredClone({ ...sessions[day], exported, others: markets });
     if (data.result !== null || new Date(data.start) > Date.now()) return data;
     const [coin, start] = contracts[name];
-    const bars = await hyperliquid({
-      type: "candleSnapshot",
-      req: { coin, interval: "15m", startTime: +new Date(data.start), endTime: +new Date(data.closing) },
-    });
+    const req = { coin, interval: "15m", startTime: +new Date(data.start), endTime: +new Date(data.closing) };
+    // The chart waits for this answer, so it may not take long. The next one comes within a minute.
+    const bars = await hyperliquid({ type: "candleSnapshot", req }, 2.5);
     if (!bars?.length) return data;
     data.price = [
       [data.start, 0],

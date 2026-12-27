@@ -1,5 +1,5 @@
 @font-face { font-family: Urbanist; src: url(urbanist.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource-variable/urbanist@6.0.1/files/urbanist-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
-:root { --page: #f4f3f0; --line: #e0ded9; --ink: #161616; --soft: #5e5c58; --p1: #f7c8e2; --p2: #ee96cb; --p3: #cf4a9c; --p4: #a3176f; }
+:root { color-scheme: only light; --page: #f4f3f0; --line: #e0ded9; --ink: #161616; --soft: #5e5c58; --p1: #f7c8e2; --p2: #ee96cb; --p3: #cf4a9c; --p4: #a3176f; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden], aside:not(:has(:target)), section:not(:target) { display: none !important; }
 body { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; height: 100dvh; overflow: clip; background: var(--page); color: var(--ink); font: 500 15px/20px Urbanist, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
@@ -112,6 +112,7 @@ footer p { color: var(--soft); }
   body:has(:target) footer p { display: none; }
 }
 @media (max-width: 800px) and (max-height: 700px) { body:has(:target) :is(#answer, #plot) { display: none; } aside { grid-row: 3 / 5; height: auto; } }
+@media (max-width: 800px) and (max-height: 500px) { body:not(:has(:target)) { height: auto; overflow: visible; grid-template-rows: auto auto 260px auto auto; } }
 @media (min-width: 801px) and (max-height: 500px) {
   header { height: 48px; }
   #answer { min-height: max(48px, var(--tall, 0px)); padding-top: 0; }

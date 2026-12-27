@@ -38,6 +38,17 @@ def saved(path):
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+def available(sources, desk):
+    """
+    Collect every index or stock whose price source answers.
+
+    :param sources: refreshed Sources
+    :param desk: Desk that judges headlines
+    :return: dict of Sessions by asset
+    """
+    return {asset: Sessions(sources, desk, asset) for asset, one in ASSETS.items() if one.coin in sources.candles}
+
+
 class Sessions:
     """All sessions of one index or stock that Heft can show, the coming one last."""
 
@@ -165,6 +176,8 @@ class Sessions:
         mine = known.get(self.asset, {})
         if name in mine or not end <= self.now() < end + pd.Timedelta(minutes=30):
             return False
+        if self.line.index[-1] < end:
+            return False  # the contract stopped trading
         said = self.judge(day) | {"written": stamp(self.now())}
         self.live.write_text(json.dumps(known | {self.asset: mine | {name: said}}, indent=1) + "\n")
         return True
@@ -216,7 +229,9 @@ class Sessions:
                     "day": name, "chance": said["chance"], "edges": said["edges"], "change": float(results[day]),
                     "live": name in live,
                 })
-            self.replays.write_text(json.dumps(known))
+            fresh = self.replays.with_suffix(".new")
+            fresh.write_text(json.dumps(known))
+            fresh.replace(self.replays)
         return out
 
     def overview(self):
@@ -268,7 +283,7 @@ class Sessions:
             return None
         moves = {
             name: round(100 * (mids[coin] / prices.at(self.sources.line(coin), start) - 1), 3)
-            for name, coin in COINS.items() if coin in mids
+            for name, coin in COINS.items() if coin in mids and coin in self.sources.candles
         }
         return {"time": stamp(self.now()), "moves": moves}
 
@@ -280,7 +295,10 @@ class Sessions:
         :param end: last moment
         :return: dict of lists of moves in percent by name
         """
-        lines = {name: prices.path(self.sources.line(coin), start, end) for name, coin in COINS.items() if name != self.name}
+        lines = {
+            name: prices.path(self.sources.line(coin), start, end)
+            for name, coin in COINS.items() if name != self.name and coin in self.sources.candles
+        }
         return {name: [round(move, 2) for _, move in [*line[:-1:4], line[-1]]] for name, line in lines.items()}
 
     def show(self, day):

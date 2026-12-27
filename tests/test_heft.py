@@ -132,7 +132,7 @@ def every(tmp_path):
     headlines = pd.DataFrame({"time": times[:0], "source": "", "title": "", "url": "", "story": 0, "tone": 0.0})
     price = pd.Series(np.linspace(100, 110, len(times)), times)
     sources = SimpleNamespace(
-        price=price, line=lambda coin: price, agenda=[], written={}, news=headlines,
+        price=price, line=lambda coin: price, candles=set(COINS.values()), agenda=[], written={}, news=headlines,
         close=pd.Series(np.linspace(25000, 26000, len(days)), days), fear=pd.Series(20.0, days),
         swings=lambda asset: pd.Series(1.0, days),
     )
@@ -322,3 +322,28 @@ def test_whole_days_are_drawn_for_stocks():
     mean, low, high = stocks.interval(together, np.random.default_rng(0))
     assert low < mean < high
     assert high - low > 0.4  # 1000 independent numbers would give 0.12
+
+
+def test_a_contract_without_an_answer_does_not_stop_the_others(monkeypatch):
+    times = pd.date_range("2026-12-01 10:00", periods=5, freq="15min", tz="UTC")
+    bars = pd.DataFrame(dict.fromkeys(["open", "high", "low", "close"], 1.0), times)
+
+    def answer(coin, step, start):
+        if coin == ASSETS["MU"].coin:
+            raise OSError("no such contract")
+        return bars
+
+    monkeypatch.setattr(prices, "bars", answer)
+    monkeypatch.setattr(news, "live", lambda since: bars[:0])
+    monkeypatch.setattr(news, "collect", lambda: bars[:0])
+    sources = Sources()
+    sources.archive = pd.DataFrame({"time": times, "title": "a", "source": "b"})
+    sources.fast()
+    assert set(COINS.values()) - set(sources.candles) == {ASSETS["MU"].coin}
+
+
+def test_contract_that_stopped_trading_gets_no_forecast(sessions):
+    sessions.now = lambda: utc("2026-12-28 14:05")
+    sessions.sources.price = sessions.sources.price[:"2026-12-28 11:00"]
+    sessions.sources.line = lambda coin: sessions.sources.price
+    assert not sessions.write_down(pd.Timestamp("2026-12-28"))

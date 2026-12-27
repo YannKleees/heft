@@ -287,7 +287,7 @@ function spark(values) {
 
 /** Draw one past range with the real close as a black block. */
 function bar(row, most) {
-  const x = move => 50 + (50 * move) / most,
+  const x = move => 50 + 50 * Math.max(-1, Math.min(1, move / most)),
     span = (a, b, name) => `<i class="${name}" style="left:${x(a)}%;width:${x(b) - x(a)}%"></i>`;
   return `<span class="bar">${span(row.edges[0], row.edges[4], "p1")}${span(row.edges[1], row.edges[3], "p2")}<i class="real ${inside(row) ? "" : "missed"}" style="left:${x(row.change)}%"></i></span>`;
 }

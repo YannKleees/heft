@@ -51,7 +51,8 @@ class Sources:
         """Load prices and the newest headlines."""
         with ThreadPoolExecutor() as pool:
             missed, feeds = pool.submit(news.live, self.archive["time"].iloc[-1]), pool.submit(news.collect)
-            self.candles = dict(zip(COINS.values(), pool.map(self.history, COINS.values()), strict=True))
+            found = zip(COINS.values(), pool.map(self.history, COINS.values()), strict=True)
+        self.candles = {coin: candles for coin, candles in found if candles is not None}
         found = pd.concat([self.archive, missed.result(), feeds.result()])
         self.news = found.sort_values("time").drop_duplicates(["title", "source"], ignore_index=True)
 
@@ -62,11 +63,14 @@ class Sources:
         The last candle is still open and gets the time of this moment.
 
         :param coin: name of the contract
-        :return: DataFrame, see prices.bars
+        :return: DataFrame, see prices.bars. Without an answer what is known already, which can be None
         """
         now, known = pd.Timestamp.now("UTC"), self.candles.get(coin)
         start = now - pd.Timedelta(days=52) if known is None else known.index[-1] - pd.Timedelta(hours=1)
-        new = prices.bars(coin, "15m", start)
+        try:
+            new = prices.bars(coin, "15m", start)
+        except (OSError, ValueError, KeyError):
+            return known
         new.index = new.index.where(new.index <= now, now)
         return new if known is None else pd.concat([known[known.index < new.index[0]], new])
 

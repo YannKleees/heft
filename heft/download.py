@@ -1,7 +1,6 @@
 """Polite downloads from free sources."""
 
 import time
-import urllib.error
 import urllib.request
 
 
@@ -18,7 +17,7 @@ def read(request, timeout=30, tries=5):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as res:
                 return res.read()
-        except urllib.error.HTTPError as error:
-            if wait == tries or error.code not in {404, 429, 500, 502, 503, 504}:
+        except OSError as error:
+            if wait == tries or getattr(error, "code", 503) not in {404, 429, 500, 502, 503, 504}:
                 raise
             time.sleep(3 * wait)

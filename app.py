@@ -13,9 +13,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from heft.assets import ASSETS, NASDAQ
+from heft.assets import NASDAQ
 from heft.desk import Desk
-from heft.sessions import FIGURES, Sessions
+from heft.sessions import FIGURES, available
 from heft.sources import Sources
 
 ROOT = Path(__file__).parent
@@ -30,7 +30,7 @@ async def lifespan(app):
     """
     sources, desk = Sources(), Desk()
     sources.refresh()
-    app.state.sessions = {asset: Sessions(sources, desk, asset) for asset in ASSETS}
+    app.state.sessions = available(sources, desk)
     for one in app.state.sessions.values():
         one.record()
     Thread(target=sources.watch, daemon=True).start()
@@ -57,7 +57,7 @@ def find(asset):
     :param asset: key in ASSETS
     :return: its Sessions
     """
-    if asset not in ASSETS:
+    if asset not in app.state.sessions:
         raise HTTPException(404, "Heft does not know this stock.")
     return app.state.sessions[asset]
 
@@ -69,7 +69,7 @@ def assets():
 
     :return: dict of names
     """
-    return {asset: one.name for asset, one in ASSETS.items()}
+    return {asset: one.name for asset, one in app.state.sessions.items()}
 
 
 @app.get("/api/record")
@@ -107,7 +107,7 @@ async def live():
     """
     async def ticks():
         while True:
-            if tick := await run_in_threadpool(app.state.sessions[NASDAQ].tick):
+            if tick := await run_in_threadpool(next(iter(app.state.sessions.values())).tick):
                 yield f"data: {json.dumps(tick)}\n\n"
             await asyncio.sleep(2)
 
