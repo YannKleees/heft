@@ -1,3 +1,5 @@
+<img src="web/logo.svg" width="72" alt="">
+
 # Heft
 
 Where will the Nasdaq 100 close today? Heft answers with an honest range instead of a promise, before the market opens.
@@ -45,7 +47,7 @@ We read day reports of traders and strategists, published morning notes and brok
 | What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, Markets drawer |
 | Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | News drawer with scheduled US data |
 | How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink blocks |
-| What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | The sentence above the chart |
+| What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Two large numbers at the edges of the pink area |
 | Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Track record drawer |
 
 ## How it works
@@ -117,6 +119,10 @@ The news sample is thin: only 371 of the 2,619 older sessions have three or more
 6. **The night price comes from one young exchange.** It can drift from Nasdaq futures, above all on weekends.
 7. **It depends on free sources.** Feeds show only the latest headlines, so nights when Heft was off rely on the archive. The calendar covers the current week only. Without the archive a first start fails.
 
+**Possible harm.** Someone could take the range for a promise, or buy and sell because of it. Two of ten closes should land outside, and in the last weeks it was nearly three. That is why the page shows every miss, says what it cannot do and never names a trade.
+
+**Check yourself:** the current price at your broker or on an official page, the calendar for data that comes out today, and the full article behind a headline.
+
 Heft is an experiment, not investment advice.
 
 ## Sources
@@ -137,4 +143,8 @@ Heft skips sites whose robots.txt forbids automated reading. Apart from the scre
 
 Libraries: FastAPI, uvicorn, pandas, PyArrow, NumPy, ONNX Runtime, Tokenizers, model2vec, huggingface_hub, remotezip, pytest.
 
-Made by Yann Klees with an AI coding assistant.
+## Licence
+
+The code and the logo are under the [MIT licence](LICENSE). Data, headlines, models and the font keep the terms listed above. `data/past.csv` may not be used commercially.
+
+Made by Yann Klees with an AI coding assistant. The design follows ideas from [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).

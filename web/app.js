@@ -4,6 +4,7 @@ let past = null, data = null, grid = null, picked = null, asked = 0, listed = nu
 const make = (tag, text = "", name = "") => Object.assign(document.createElement(tag), { textContent: text, className: name });
 const signed = (move, digits = 2) => `${+move.toFixed(digits) === 0 ? "" : move < 0 ? "\u2212" : "+"}${Math.abs(move).toFixed(digits)}%`;
 const date = day => new Date(`${day}T12:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+const short = day => new Date(`${day}T12:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const clock = time => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const moment = time => `${new Date(time).toLocaleDateString("en-GB", { weekday: "short" })} ${clock(time)}`;
 const level = move => Math.round(data.close * (1 + move / 100)).toLocaleString("en");
@@ -19,15 +20,12 @@ const paint = (fresh = false) => { grid = drawChart($("chart"), data, picked, fr
 
 /** Redraw everything for the session on screen. */
 function draw(fresh = false) {
-  const done = data.result !== null, row = { edges: data.edges, change: data.result };
-  $("day").textContent = date(data.day);
-  $("lead").textContent = `Heft ${done ? "expected" : "expects"} the Nasdaq 100 to close between`;
-  $("range").textContent = `${level(data.edges[0])} and ${level(data.edges[4])}`;
-  $("when").textContent = done ? `It closed at ${level(data.result)}, ${inside(row) ? "inside" : "outside"} the range`
-    : `Likely in 8 of 10 cases. The chance of a rise is ${Math.round(100 * data.chance)}%${new Date(data.closing) > new Date() ? "" : ". Waiting for the official close"}`;
+  const now = new Date(), done = data.result !== null;
+  $("day").textContent = `, ${short(data.day)}`;
+  $("when").textContent = done ? "" : new Date(data.opening) > now ? `Opens in ${until(data.opening)}` : new Date(data.closing) > now ? `Closes in ${until(data.closing)}` : "Waiting for the official close";
   $("back").disabled = data.day === past.sessions[0]?.day;
   $("next").disabled = $("live").disabled = data.day === past.coming;
-  $("night").textContent = `The Nasdaq 100 moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The others since the last close:`;
+  $("night").textContent = `The Nasdaq 100 moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The chance of a rise ${data.result === null ? "is" : "was"} ${Math.round(100 * data.chance)}%. The others since the last close:`;
   paint(fresh);
   drawNews();
   $("others").replaceChildren(...Object.entries(data.others).map(([name, values]) => {
@@ -63,7 +61,7 @@ function drawRecord() {
   if (listed !== past.coming) {
     const most = Math.max(...past.sessions.flatMap(row => [...row.edges, row.change].map(Math.abs)));
     $("sessions").replaceChildren(...past.sessions.map(row => {
-      const line = make("li"), button = make("button", new Date(`${row.day}T12:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }));
+      const line = make("li"), button = make("button", short(row.day));
       button.insertAdjacentHTML("beforeend", bar(row, most));
       button.append(make("b", signed(row.change)));
       button.ariaLabel = `${date(row.day)}: closed ${signed(row.change)}, ${inside(row) ? "inside" : "outside"} the range${row.live ? ", written down in advance" : ""}`;
@@ -108,7 +106,6 @@ $("plot").onpointermove = event => {
   if (plan) box.append(make("div", plan.title));
   if (near.length) box.append(make("div", near[0].title + (near.length > 1 ? ` and ${near.length - 1} more` : "")));
   box.hidden = $("cross").hidden = false;
-  $("cross").style.top = `${grid.lid(x)}px`;
   $("cross").style.left = `${(column + 0.5) * grid.cell - 2}px`;
   box.style.left = `${x > $("plot").clientWidth / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
   box.style.top = `${Math.min(y + 16, $("plot").clientHeight - box.offsetHeight - 8)}px`;
@@ -147,7 +144,7 @@ async function load(day) {
   wanted = day;
   const answer = await ask(`/api/session?day=${day}`, () => me === asked);
   if (me !== asked) return;
-  const same = data?.day === day, stepping = $("answer").contains(document.activeElement);
+  const same = data?.day === day, stepping = document.activeElement.parentElement?.tagName === "HEADER";
   data = answer;
   if (!same) { picked = null; all = false; }
   draw(!same);

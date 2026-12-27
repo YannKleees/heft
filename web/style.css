@@ -2,7 +2,7 @@
 :root { --page: #f4f3f0; --line: #e0ded9; --ink: #161616; --soft: #5e5c58; --p1: #f7c8e2; --p2: #ee96cb; --p3: #cf4a9c; --p4: #a3176f; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden], aside:not(:has(:target)), section:not(:target) { display: none !important; }
-body { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; height: 100dvh; overflow: clip; background: var(--page); color: var(--ink); font: 500 15px/20px Urbanist, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; height: 100dvh; overflow: clip; background: var(--page); color: var(--ink); font: 500 15px/20px Urbanist, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 button:disabled { color: #b5b2ab; cursor: default; }
 a { color: inherit; text-underline-offset: 4px; }
@@ -10,25 +10,22 @@ ul { list-style: none; }
 :focus-visible { outline: 2px solid var(--p4); outline-offset: 2px; border-radius: 4px; }
 section:focus { outline: 0; }
 
-main { position: relative; container-type: size; }
-#answer { position: absolute; left: 32px; top: 20px; }
-#answer nav { display: flex; white-space: nowrap; align-items: center; margin: 0 0 20px -16px; }
-#answer nav:has(#day:empty) { visibility: hidden; }
-#answer nav button { height: 40px; min-width: 40px; font-size: 24px; }
-#answer #live { font-size: 15px; color: var(--p4); padding: 0 12px; }
-#live:disabled { display: none; }
-h1 { font-size: 20px; font-weight: 500; line-height: 28px; }
-#range { display: block; width: max-content; font-size: clamp(36px, 5.2cqw, 72px); font-weight: 500; line-height: 1.1; letter-spacing: -0.03em; }
-#when { margin-top: 12px; color: var(--soft); }
-
-#plot, #chart { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+header { grid-column: 1 / -1; display: flex; align-items: center; height: 64px; padding: 0 32px; }
+header button { height: 44px; min-width: 40px; font-size: 24px; }
+header b { font-size: 20px; font-weight: 600; margin: 0 24px 0 12px; }
+header #live { font-size: 15px; color: var(--p4); padding: 0 12px; }
+header:has(#day:empty) :is(button, h1), #live:disabled { display: none; }
+h1 { font-size: 20px; font-weight: 500; white-space: nowrap; }
+#when { margin-left: auto; color: var(--soft); }
+#plot { position: relative; }
+#chart { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
 #chart text { font: 500 13px Urbanist, system-ui, sans-serif; fill: var(--soft); }
 #chart .strong { font-weight: 600; fill: var(--ink); }
 .p1 { background: var(--p1); fill: var(--p1); } .p2 { background: var(--p2); fill: var(--p2); } .p3 { fill: var(--p3); }
 .night { animation: reveal 0.8s linear both; }
 .ahead { animation: reveal 0.6s 0.7s linear both; }
 @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-#cross { position: absolute; bottom: 28px; border-left: 2px dotted var(--ink); pointer-events: none; }
+#cross { position: absolute; top: 12px; bottom: 28px; border-left: 2px dotted var(--ink); pointer-events: none; }
 #tip { position: absolute; background: #fff; border-radius: 8px; box-shadow: 0 2px 12px rgb(0 0 0 / 0.12); padding: 8px 12px; pointer-events: none; max-width: 280px; z-index: 1; }
 #tip b { display: block; font-weight: 600; }
 
@@ -69,13 +66,14 @@ footer a:hover, footer [aria-expanded="true"] { text-decoration: underline 2px; 
 footer p { color: var(--soft); }
 
 @media (max-width: 800px) {
-  body { grid-template: minmax(0, 1fr) auto auto / 100%; }
+  body { grid-template: auto minmax(0, 1fr) auto auto / 100%; }
   aside { width: auto; height: 52dvh; border: 0; border-top: 1px solid var(--line); --from: translateY(100%); }
   section { padding: 0 20px 20px; }
   #sessions button { height: 40px; }
-  #answer { left: 20px; top: 8px; }
-  #answer nav { margin-bottom: 8px; }
-  h1 { font-size: 16px; line-height: 24px; }
+  header { flex-wrap: wrap; height: auto; padding: 8px 20px 0; }
+  header b { font-size: 0; margin: 0 4px 0 0; }
+  h1 { font-size: 16px; }
+  #when { width: 100%; }
   footer { display: block; padding: 0 20px 12px; }
   footer nav { justify-content: space-between; gap: 12px; }
   footer a { padding: 14px 8px; }

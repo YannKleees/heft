@@ -1,1 +1,1 @@
-"""Heft puts the overnight news on a scale and forecasts the next Nasdaq session."""
+"""Heft forecasts the range in which the Nasdaq 100 will probably close, before the market opens."""

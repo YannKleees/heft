@@ -3,21 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Heft</title>
-  <link rel="icon" href="data:,">
+  <title>Heft, a range for the Nasdaq 100 close</title>
+  <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script src="chart.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main>
-    <div id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></div>
-    <div id="answer">
-      <nav aria-label="Session"><button id="back" aria-label="Session before">‹</button><span id="day"></span><button id="next" aria-label="Session after">›</button><button id="live">Next session</button></nav>
-      <h1><span id="lead"></span> <b id="range"></b></h1>
-      <p id="when" role="status">Loading prices and news</p>
-    </div>
-  </main>
+  <header>
+    <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
+    <button id="back" aria-label="Session before">‹</button>
+    <h1>Nasdaq 100<span id="day"></span></h1>
+    <button id="next" aria-label="Session after">›</button>
+    <button id="live">Latest</button>
+    <p id="when" role="status">Loading prices and news</p>
+  </header>
+
+  <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
 
   <aside>
     <a href="#" aria-label="Hide details">×</a>

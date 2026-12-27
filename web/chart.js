@@ -1,6 +1,6 @@
 /* The chart is a grid of blocks. All moves are in percent since the last close. */
 
-const FOOT = 36;
+const TOP = 36, FOOT = 36;
 
 /** Interpolate y at x between sorted points. */
 function between(xs, ys, x) {
@@ -9,25 +9,21 @@ function between(xs, ys, x) {
   return i < 0 ? ys.at(-1) : ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
 }
 
-/** Measure the grid: night, forecast and the 50 possible closes. The scale leaves the corner with the answer empty. */
+/** Measure the grid: night, forecast, the 50 possible closes and the numbers beside them. */
 function measure(svg, data) {
   const width = Math.max(300, svg.clientWidth), height = Math.max(200, svg.clientHeight), small = width < 600, cell = small ? 6 : width < 1200 ? 8 : 10;
-  const answer = $("answer"), side = answer.offsetLeft + answer.offsetWidth + 16, under = answer.offsetTop + answer.offsetHeight + 28, wide = side < 0.5 * width, first = wide ? 56 : under + 12;
   const start = +new Date(data.start), at = +new Date(data.at), end = +new Date(data.closing);
   const price = data.price.map(([time, move]) => [+new Date(time), move]), known = price.concat([[at, data.gap]]).sort((a, b) => a[0] - b[0]);
   const all = [0, ...known.map(one => one[1]), ...(small ? data.edges : data.closes.slice(1, -1)), data.result ?? 0];
-  const rows = Math.floor((height - first - FOOT) / cell), low = Math.min(...all);
-  const early = known.filter(([time]) => time < start + (at - start) * side / (0.45 * width)).map(one => one[1]), free = Math.max(3, Math.floor((height - under - FOOT) / cell));
-  const step = Math.max((Math.max(...all) - low) / (rows - 1), (Math.max(0, ...early) - low) / (free - 1));
-  const row = move => Math.max(0, Math.min(rows - 1, Math.round((move - low) / step))), top = index => first + (rows - 1 - index) * cell;
+  const rows = Math.floor((height - TOP - FOOT) / cell), low = Math.min(...all), step = (Math.max(...all) - low) / (rows - 1);
+  const row = move => Math.max(0, Math.min(rows - 1, Math.round((move - low) / step))), top = index => TOP + (rows - 1 - index) * cell;
   const stacks = new Map();
   data.closes.forEach(move => stacks.set(row(move), [...stacks.get(row(move)) || [], move]));
-  const label = small ? 72 : 88, pile = small ? 0 : Math.max(...[...stacks.values()].map(one => one.length)) * cell;
+  const label = small ? 104 : 200, pile = small ? 0 : Math.max(...[...stacks.values()].map(one => one.length)) * cell;
   const columns = Math.floor((width - label - pile - 2 * cell) / cell), night = Math.round(columns * 0.56), ahead = columns - night;
   const time = column => column < night ? start + (at - start) * column / (night - 1) : at + (end - at) * (column - night + 1) / ahead;
   const column = when => when <= at ? Math.round((when - start) / (at - start) * (night - 1)) : Math.min(columns - 1, night - 1 + Math.round((when - at) / (end - at) * ahead));
-  const lid = left => wide && left < side ? under - 20 : first - 22;
-  return { width, height, small, lid, cell, rows, low, step, row, top, stacks, columns, night, time, column, known, at, end, label, pile: (columns + 1) * cell };
+  return { width, height, small, cell, rows, low, step, row, top, stacks, columns, night, time, column, known, at, end, label, pile: (columns + 1) * cell };
 }
 
 /** Build a function that gives the row below which a part of all possible prices lies, at a moment ahead. */
@@ -64,28 +60,37 @@ function drawChart(svg, data, picked, fresh) {
   }
   let pile = "";
   if (!m.small) m.stacks.forEach((moves, index) => moves.forEach((move, i) => { pile += block(m.pile + i * cell, index, "", `fill="${move > 0 ? "#5e5c58" : "#b5b2ab"}"`); }));
-  const end = m.height - FOOT + 8, edge = m.small ? 20 : 32, first = m.lid(m.width);
-  const zero = top(m.row(0)) + size / 2, split = m.night * cell - 1, open = m.column(+new Date(data.opening)) * cell - 1, right = m.width - m.label + 8, margin = m.width - (m.small ? 20 : 32), apart = open - split > 180;
-  const opening = !m.small && new Date(data.opening) > new Date() ? `Opening in ${until(data.opening)}` : "Opening";
-  const marks = [[data.edges[4], ""], [data.edges[0], ""], [0, ""], ...(done ? [[data.result, "strong"]] : [])].sort((a, b) => b[0] - a[0]).map(([move, name]) => ({ y: top(m.row(move)) + size, text: value(move), name }));
-  marks.forEach((mark, i) => { if (i) mark.y = Math.max(mark.y, marks[i - 1].y + 15); });
+  const end = m.height - FOOT + 8, edge = m.small ? 20 : 32, first = 12;
+  const zero = top(m.row(0)) + size / 2, split = m.night * cell - 1, open = m.column(+new Date(data.opening)) * cell - 1, right = m.width - m.label + (m.small ? 12 : 24);
+  const rise = Math.round(100 * data.chance), big = m.small ? 24 : 40, note = 18, number = done ? note : big;
+  // The numbers stand at their height in the chart and move apart when they would touch.
+  const marks = [
+    { move: data.edges[4], text: value(data.edges[4]), size: number, over: ["Likely close"] },
+    { move: 0, text: value(0), size: note, over: done ? [] : [`${rise}% higher`], under: done ? [] : [`${100 - rise}% lower`] },
+    { move: data.edges[0], text: value(data.edges[0]), size: number, under: m.small ? ["8 of 10 land", "in between"] : ["8 of 10 land in between"] },
+    ...(done ? [{ move: data.result, text: value(data.result), size: big, name: "strong", under: [data.edges[0] <= data.result && data.result <= data.edges[4] ? "Closed inside" : m.small ? "Outside" : "Closed outside"] }] : []),
+  ].sort((a, b) => b.move - a.move).map(({ over = [], under = [], ...mark }) => ({ ...mark, over, under, y: top(m.row(mark.move)) + size / 2, up: mark.size / 2 + over.length * note, down: mark.size / 2 + under.length * note }));
+  marks.forEach((mark, i) => { mark.y = Math.max(mark.y, i ? marks[i - 1].y + marks[i - 1].down + mark.up + 4 : mark.up); });
+  marks.reverse().forEach((mark, i) => { mark.y = Math.min(mark.y, i ? marks[i - 1].y - marks[i - 1].up - mark.down - 4 : m.height - mark.down - 8); });
+  const beside = mark => mark.over.map((words, i) => text(right, mark.y - mark.size / 2 - 5 - (mark.over.length - 1 - i) * note, words)).join("")
+    + `<text x="${right}" y="${mark.y + mark.size * 0.35}" class="${done && mark.name !== "strong" || mark.move === 0 && mark.size === note ? "" : "strong"}" style="font-size:${mark.size === note ? 15 : mark.size}px">${mark.text}</text>`
+    + mark.under.map((words, i) => text(right, mark.y + mark.size / 2 + 13 + i * note, words)).join("");
   // The label of the last close goes to the first place along the line without black blocks.
   const base = m.row(0), span = Math.ceil(70 / cell), reach = Math.ceil(22 / cell), begin = Math.ceil(edge / cell);
   const clear = (column, way) => (way > 0 || base > reach) && Array.from({ length: span }, (_, i) => touched(m, column + i)).every(rows => !rows || (way > 0 ? rows[1] <= base || rows[0] > base + reach : rows[0] >= base || rows[1] < base - reach));
   const spots = Array.from({ length: Math.max(1, m.night - span - begin) }, (_, i) => [[begin + i, 1], [begin + i, -1]]).flat(), found = spots.find(one => clear(...one));
   const spot = picked ? m.column(+new Date(picked.time)) * cell + size / 2 : null;
   svg.innerHTML = `
-    ${spot === null ? "" : `<rect x="${spot - 1.5}" y="${m.lid(spot)}" width="3" height="${end - m.lid(spot)}" class="p3"/>`}
+    ${spot === null ? "" : `<rect x="${spot - 1.5}" y="${first}" width="3" height="${end - first}" class="p3"/>`}
     <g class="${fresh ? "ahead" : ""}">${ahead}${real}${pile}</g><g class="${fresh ? "night" : ""}">${night}</g>
-    <line x1="0" x2="${right - 8}" y1="${zero}" y2="${zero}" stroke="#161616" stroke-dasharray="1 5" stroke-width="1.6" stroke-linecap="round"/>
+    <line x1="0" x2="${right - 12}" y1="${zero}" y2="${zero}" stroke="#161616" stroke-dasharray="1 5" stroke-width="1.6" stroke-linecap="round"/>
     <line x1="${split}" x2="${split}" y1="${first}" y2="${end}" stroke="#161616" stroke-width="1.5"/>
     ${text(split - 8, first + 9, done || m.at >= +new Date(data.opening) - 18e5 ? "Forecast made" : `Now ${value(data.gap)}`, 'text-anchor="end"')}
     ${open - split > 12 ? `<line x1="${open}" x2="${open}" y1="${first}" y2="${end}" stroke="#8b8984"/>` : ""}
-    ${apart ? text(open - 8, first + 9, opening, 'text-anchor="end"') : text(open + 8, first + 9, opening)}
-    ${m.small ? "" : text(margin, first + 9, "50 possible closes", 'text-anchor="end"')}
+    ${open + 68 < right || !m.small ? text(open + 8, first + 9, "Opening") : ""}
     ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${size + 6}" height="${size + 6}" rx="3" fill="#161616" stroke="#f4f3f0" stroke-width="2"/>` : ""}
     ${found ? text(found[0] === begin ? edge : found[0] * cell, zero + (found[1] > 0 ? -10 : 20), "Last close") : ""}
-    ${marks.map(mark => text(margin, mark.y, mark.text, `class="${mark.name}" text-anchor="end"`)).join("")}
+    ${marks.map(beside).join("")}
     ${text(edge, m.height - 8, moment(data.start))}${text(m.columns * cell, m.height - 8, `Close, ${moment(data.closing)}`, 'text-anchor="end"')}`;
   svg.setAttribute("aria-label", `Nasdaq 100 since the last close at ${value(0)}. Likely close ${value(data.edges[0])} to ${value(data.edges[4])}. ${Math.round(100 * data.chance)} of 100 possible closes are higher.${done ? ` It closed at ${value(data.result)}.` : ""}`);
   return m;
