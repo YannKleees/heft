@@ -11,6 +11,8 @@ from xml.etree import ElementTree
 
 import pandas as pd
 
+from heft import web
+
 CACHE = Path(__file__).parent.parent / ".cache"
 ARCHIVE = (
     "https://huggingface.co/datasets/amarharolikar/financial-news-headlines-daily"
@@ -58,7 +60,11 @@ def archive():
     path = CACHE / "news.parquet"
     if not path.exists() or time.time() - path.stat().st_mtime > 12 * 3600:
         CACHE.mkdir(exist_ok=True)
-        urllib.request.urlretrieve(ARCHIVE, path)
+        try:
+            path.write_bytes(web.read(ARCHIVE, 120))
+        except OSError:
+            if not path.exists():
+                raise
     return tidy(pd.read_parquet(path))
 
 
@@ -69,8 +75,10 @@ def live(since):
     :param since: time in UTC
     :return: tidy DataFrame
     """
-    with urllib.request.urlopen(LIVE.format(",".join(TOPICS), f"{since:%Y-%m-%dT%H:%M:%SZ}"), timeout=30) as res:
-        items = json.load(res)["items"]
+    try:
+        items = json.loads(web.read(LIVE.format(",".join(TOPICS), f"{since:%Y-%m-%dT%H:%M:%SZ}"), tries=2))["items"]
+    except OSError:
+        items = []  # the feeds still deliver the newest headlines
     columns = ["published_utc", "source", "category", "title", "url"]
     return tidy(pd.DataFrame(items, columns=columns))
 

@@ -17,7 +17,7 @@ from heft import agenda, forecast, market, news, prices
 from heft.desk import Desk
 
 ROOT = Path(__file__).parent
-RECORD = news.CACHE / "record.json"  # replayed forecasts, can be calculated again
+RECORD = news.CACHE / "record.json"  # replayed forecasts, stored on the first start
 LIVE = ROOT / "data/live.json"  # forecasts written down before the opening, never changed
 SEASON = pd.Timestamp("2026-11-10")  # the news archive is complete from here on
 SHARES = r"stock|shares|wall st|nasdaq|s&p|dow\b|equities"  # not oil or gas futures
@@ -96,10 +96,10 @@ def watch():
         refresh()
         day = days()[-1]
         end = market.window(day)[1]
-        saved = json.loads(LIVE.read_text()) if LIVE.exists() else {}
-        if end <= now() < end + pd.Timedelta(minutes=30) and f"{day:%Y-%m-%d}" not in saved:
+        name, known = f"{day:%Y-%m-%d}", saved(LIVE)
+        if end <= now() < end + pd.Timedelta(minutes=30) and name not in known:
             said, _ = judge(day)
-            LIVE.write_text(json.dumps(saved | {f"{day:%Y-%m-%d}": said | {"written": stamp(now())}}, indent=1))
+            LIVE.write_text(json.dumps(known | {name: said | {"written": stamp(now())}}))
 
 
 def days():
@@ -152,16 +152,25 @@ def result(day):
     return round(float(change[day]), 2) if day in change.index else None
 
 
+def saved(path):
+    """
+    Read stored forecasts.
+
+    :param path: LIVE or RECORD
+    :return: dict of forecasts by day
+    """
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def forecasts(day):
     """
-    Look up the forecast that was written down before the opening, or calculate it again.
+    Look up a stored forecast or make it. Late headlines cannot change a stored one.
 
     :param day: session date
     :return: tuple of the forecast as a dict and the judged headlines
     """
     said, seen = judge(day)
-    saved = json.loads(LIVE.read_text()) if LIVE.exists() else {}
-    return saved.get(f"{day:%Y-%m-%d}", said), seen
+    return (saved(RECORD) | saved(LIVE)).get(f"{day:%Y-%m-%d}", said), seen
 
 
 def record():
@@ -170,16 +179,17 @@ def record():
 
     :return: list of dicts with day, chance, edges of the range, change and whether it was written down in advance
     """
-    known = {row["day"]: row for row in (json.loads(RECORD.read_text()) if RECORD.exists() else [])}
+    replays, live, out = saved(RECORD), saved(LIVE), []
     for day in days():
         change, name = result(day), f"{day:%Y-%m-%d}"
-        if change is not None and name not in known:
-            said, _ = forecasts(day)
-            known[name] = {
-                "day": name, "chance": said["chance"], "edges": said["edges"], "change": change, "live": "written" in said,
-            }
-    RECORD.write_text(json.dumps(list(known.values())))
-    return [known[name] for name in (f"{day:%Y-%m-%d}" for day in days()) if name in known]
+        if change is None:
+            continue
+        if name not in replays | live:
+            replays[name], _ = judge(day)
+        said = (replays | live)[name]
+        out.append({"day": name, "chance": said["chance"], "edges": said["edges"], "change": change, "live": name in live})
+    RECORD.write_text(json.dumps(replays))
+    return out
 
 
 def stories(seen, line):
