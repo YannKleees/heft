@@ -14,7 +14,8 @@ from heft import forecast, market, prices
 OUT = Path("figures/results.json")
 DATA = Path("data")
 PAST, RECENT, HOURS = DATA / "past.csv", DATA / "recent.csv", DATA / "hours.json"
-DURING = DATA / "during.csv"
+DURING, SWINGS = DATA / "during.csv", DATA / "swings.csv"
+KNOWN = ["day", "week", "month", "fear"]
 
 
 def usual(fear, days):
@@ -30,40 +31,48 @@ def usual(fear, days):
     return (fear.reindex(fear.index.union(days)).ffill().shift(2) / np.sqrt(252)).reindex(days)
 
 
-def load(path, fear, close, hours):
+def load(path, swings, fear, close, hours):
     """
-    Read saved sessions and add how far prices usually move from 9:00 until the close.
+    Read saved sessions and add what was known at 9:00.
 
     :param path: file written by rebuild.py
+    :param swings: swings of the sessions
     :param fear: VXN by date
     :param close: official close of the Nasdaq 100
     :param hours: usual squared move of each hour
-    :return: DataFrame by date
+    :return: DataFrame by date, part is the length of a session compared with a usual one
     """
     df = pd.read_csv(path, index_col=0, parse_dates=True)
     if "rest" not in df:
         df["rest"] = df["change"] - df["gap"]
-    df["day"] = usual(fear, df.index)
-    df["swings"] = np.sqrt(((100 * close.pct_change()) ** 2).ewm(span=20).mean()).shift().reindex(df.index)
+    df["index"] = usual(fear, df.index)
+    df["recent"] = np.sqrt(((100 * close.pct_change()) ** 2).ewm(span=20).mean()).shift().reindex(df.index)
     ends = [(market.window(day)[1], market.closing(day)) for day in df.index]
-    df["usual"] = df["day"] * [forecast.width(start, [end], {"hours": hours})[0] for start, end in ends]
+    df["part"] = [forecast.width(start, [end], {"hours": hours})[0] for start, end in ends]
     df["told"] = df["stories"].fillna(0) >= forecast.FEWEST
     df["tone"] = df["tone"].where(df["told"], 0)
-    return df
+    return df.join(forecast.facts(swings, fear, df.index)).dropna(subset=KNOWN).join(swings)
 
 
 def learn(df, hours):
     """
-    Learn how strongly news counts and how far closes scatter around the forecast.
+    Learn the weights of the swings, how strongly news counts and how closes scatter around the forecast.
 
     :param df: past sessions
     :param hours: usual squared move of each hour
     :return: rule for heft.forecast
     """
     effect = float(np.polyfit(df["tone"][df["told"]], df["rest"][df["told"]], 1)[0])
+    known = np.column_stack([np.ones(len(df)), df[KNOWN]])
+    weights = np.linalg.lstsq(known, np.log(df["swing"]) / 2 - np.log(df["part"]), rcond=None)[0]
+    left = (df["rest"] - effect * df["tone"]) / (np.exp(known @ weights) * df["part"])
+    weights[0] += np.log(left.std())
     levels = np.linspace(0.01, 0.99, 99)
-    shape = ((df["rest"] - effect * df["tone"]) / df["usual"]).quantile(levels)
-    return {"news": round(effect, 4), "hours": hours, "levels": levels.round(2).tolist(), "shape": shape.round(4).tolist()}
+    shape = (left / left.std()).quantile(levels)
+    return {
+        "news": round(effect, 4), "weights": weights.round(4).tolist(), "hours": hours,
+        "levels": levels.round(2).tolist(), "shape": shape.round(4).tolist(),
+    }
 
 
 def apply(df, rule, use=1):
@@ -76,7 +85,7 @@ def apply(df, rule, use=1):
     :return: DataFrame by date with the chance of a higher close and the edges of the range, low and high
     """
     middle = df["gap"] + use * rule["news"] * df["tone"]
-    pairs = list(zip(middle, df["usual"], strict=True))
+    pairs = list(zip(middle, forecast.usual(df[KNOWN], rule) * df["part"], strict=True))
     edges = np.array([forecast.edges(*one, rule) for one in pairs])
     return pd.DataFrame({
         "chance": [forecast.chance(*one, rule) for one in pairs], "low": edges[:, 0], "high": edges[:, 4],
@@ -115,18 +124,20 @@ def direction(df, said):
 
 def simple(train, test):
     """
-    Make three simple 8 of 10 ranges around the price at 9:00.
+    Make four simple 8 of 10 ranges around the price at 9:00.
 
     :param train: earlier sessions
     :param test: sessions to forecast
     :return: dict of DataFrames with low and high
     """
     same = train["rest"].quantile([0.1, 0.9]).to_numpy()
-    swings = (train["rest"] / train["swings"]).quantile([0.1, 0.9]).to_numpy()
+    index = (train["rest"] / train["index"]).quantile([0.1, 0.9]).to_numpy()
+    recent = (train["rest"] / train["recent"]).quantile([0.1, 0.9]).to_numpy()
     parts = {
-        "volatility index as it is": np.outer(test["day"], [-1.2816, 1.2816]),
+        "volatility index as it is": np.outer(test["index"], [-1.2816, 1.2816]),
+        "volatility index, scaled": np.outer(test["index"], index),
         "same range every day": np.outer(np.ones(len(test)), same),
-        "recent price swings": np.outer(test["swings"], swings),
+        "recent price swings": np.outer(test["recent"], recent),
     }
     return {name: pd.DataFrame(part + test[["gap"]].to_numpy(), test.index, ["low", "high"]) for name, part in parts.items()}
 
@@ -169,7 +180,8 @@ def updates(df, moves, rule):
     :return: dict of scores by hour, compared with the range of 9:00 and with one that shrinks evenly
     """
     df, out = df.loc[moves.index], {}
-    steps = (moves.diff(axis=1).iloc[:, 1:].div(df["day"], axis=0) ** 2).set_axis(range(9, 16), axis=1)
+    day = forecast.usual(df[KNOWN], rule)
+    steps = (moves.diff(axis=1).iloc[:, 1:].div(day, axis=0) ** 2).set_axis(range(9, 16), axis=1)
     left = pd.DataFrame(index=moves.index, columns=range(9, 16), dtype=float)
     for month in set(moves.index.month):
         own = moves.index.month == month
@@ -181,11 +193,11 @@ def updates(df, moves, rule):
         moves = np.outer(spread, forecast.edges(0, 1, rule)[[0, 1, 3, 4]]) + middle.to_numpy()[:, None]
         return pd.DataFrame(moves, df.index, ["low", "inner low", "inner high", "high"])
 
-    morning = around(moves["9"], df["day"])
+    morning = around(moves["9"], day)
     for hour in range(10, 16):
         price = moves[str(hour)]
-        out[f"{hour}:00"] = ranges(df, around(price, df["day"] * np.sqrt(left[hour] + forecast.NOISE**2)), {
-            "shrinking evenly": around(price, df["day"] * even[hour - 9]), "range of 9:00": morning,
+        out[f"{hour}:00"] = ranges(df, around(price, day * np.sqrt(left[hour] + forecast.NOISE**2)), {
+            "shrinking evenly": around(price, day * even[hour - 9]), "range of 9:00": morning,
         })
     return out
 
@@ -194,7 +206,9 @@ def main():
     """Learn the rule, test it and save both."""
     hours = json.loads(HOURS.read_text())
     fear, close = prices.official("VXNCLS"), prices.official("NASDAQ100")
-    past, recent = (load(path, fear, close, hours) for path in (PAST, RECENT))
+    swings = pd.read_csv(SWINGS, index_col=0, parse_dates=True)["swing"]
+    past = load(PAST, swings[:"2020"], fear, close, hours)
+    recent = load(RECENT, swings["2026":], fear, close, hours)
     during = pd.read_csv(DURING, index_col=0, parse_dates=True)
     rule, rng = learn(past, hours), np.random.default_rng(0)
 

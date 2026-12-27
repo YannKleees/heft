@@ -1,4 +1,9 @@
-"""Turn the price before the opening and the overnight news into a range for the close."""
+"""
+Turn the price before the opening and the overnight news into a range for the close.
+
+How far the price can move comes from the HAR model of Corsi (2009), extended by the volatility index: the swings of the
+last day, week and month and the index each get a learned weight.
+"""
 
 import json
 from pathlib import Path
@@ -12,6 +17,35 @@ RULE = Path(__file__).parent / "rule.json"
 NOISE = 0.05  # the contract and the official close differ by about this part of a usual day
 FEWEST = 3  # stories needed before the news counts
 LEVELS = [0.1, 0.25, 0.5, 0.75, 0.9]
+
+
+def facts(swings, fear, days):
+    """
+    Collect what is known about swings at 9:00 on each session.
+
+    FRED publishes the volatility index of a session only on the next morning after 9:00, so the one before it is used.
+
+    :param swings: result of prices.swings by date
+    :param fear: volatility index VXN by date
+    :param days: session dates without a gap
+    :return: DataFrame by date with the logarithms of the daily variance
+    """
+    spans = {"day": 1, "week": 5, "month": 22}
+    past = pd.DataFrame({name: swings.rolling(span, min_periods=1).mean() for name, span in spans.items()})
+    past = past.reindex(swings.index.union(days)).ffill().shift().reindex(days)
+    past["fear"] = (fear.reindex(fear.index.union(days)).ffill().shift(2) ** 2 / 252).reindex(days)
+    return np.log(past)
+
+
+def usual(known, rule):
+    """
+    Predict how far the price usually moves in a session.
+
+    :param known: result of :func:`facts`
+    :param rule: learned rule
+    :return: Series in percent
+    """
+    return np.exp(rule["weights"][0] + (known * rule["weights"][1:]).sum(axis=1))
 
 
 def hour(times):

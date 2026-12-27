@@ -234,11 +234,13 @@ $("plot").onpointerleave = () => {
 
 /** Explain the long tests and the chart. */
 function drawProof() {
-  const { range, direction, "during the session, 2026": during } = past.tests,
+  const trades = past.trades["2008 to 2020"],
+    { range, direction, "during the session, 2026": during } = past.tests,
     share = one => `${(100 * one[0]).toFixed(0)}%`,
     names = {
       Heft: "Heft",
-      "volatility index as it is": "Volatility index",
+      "volatility index, scaled": "Volatility index, scaled",
+      "volatility index as it is": "Volatility index as it is",
       "same range every day": "Same range daily",
       "recent price swings": "Recent swings",
     };
@@ -267,6 +269,7 @@ function drawProof() {
       )
       .join("")}</table>
     <p>The direction is nothing special: right ${share(direction["2026"].right)} of the time, while expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p>
+    <p>Trading on it does not pay. A simulated trader who followed the direction from 2008 to 2020 lost ${Math.abs(trades["Heft's direction"]["return a year"])}% a year after costs, while simply holding earned ${trades["Buy and hold"]["return a year"]}%.</p>
     <p>${live ? `${live} forecasts were written down before the opening, the others are` : "All past forecasts are"} replays from what was known at 9:00 in New York. The overnight move is already in the price at the opening, so this is no way to make money.</p>
     <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}</details>
     <details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. After 9:00 in New York the pink part starts at the current price and the dashed lines keep the first forecast. Point at any moment of a session to see the range of that moment. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;

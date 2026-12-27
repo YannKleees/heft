@@ -50,6 +50,7 @@ def record():
     return {
         "sessions": sessions.record(), "coming": f"{sessions.days()[-1]:%Y-%m-%d}",
         "tests": json.loads((ROOT / "figures/results.json").read_text()),
+        "trades": json.loads((ROOT / "figures/trades.json").read_text()),
     }
 
 

@@ -5,7 +5,6 @@ import re
 from pathlib import Path
 from threading import Lock
 
-import numpy as np
 import pandas as pd
 
 from heft import forecast, market, news, prices
@@ -101,8 +100,8 @@ class Sessions:
         at, closing, rule = min(end, self.now()), market.closing(day), self.rule
         gap = prices.move(self.sources.line, start, at)
         shift = forecast.shift(seen.groupby("story")["tone"].mean().tolist(), rule)
-        known = market.before(day) - pd.Timedelta(days=1)  # the newer value is published after 9:00
-        usual = float(self.sources.fear[:known].iloc[-1]) / np.sqrt(252)
+        days = market.sessions(day - pd.Timedelta(days=15), day)
+        usual = float(forecast.usual(forecast.facts(self.sources.swings, self.sources.fear, days), rule)[day])
         spreads = usual * forecast.width(at, pd.date_range(at, closing, periods=25), rule)
         middle, spread = gap + shift, spreads[-1]
         return {

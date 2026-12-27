@@ -19,7 +19,7 @@ class Sources:
     The newest prices, headlines, official values and events.
 
     After :meth:`refresh` it holds: line, the price of the Nasdaq contract, others, the prices of other markets,
-    news, close, fear and agenda.
+    news, close, fear, swings and agenda.
     """
 
     def __init__(self):
@@ -34,8 +34,10 @@ class Sources:
             jobs = [
                 pool.submit(news.archive), pool.submit(agenda.refresh),
                 pool.submit(prices.official, "NASDAQ100"), pool.submit(prices.official, "VXNCLS"),
+                pool.submit(prices.bars, prices.NASDAQ, "1h", pd.Timestamp.now("UTC") - pd.Timedelta(days=100)),
             ]
-            self.archive, self.agenda, self.close, self.fear = [job.result() for job in jobs]
+            self.archive, self.agenda, self.close, self.fear, hourly = [job.result() for job in jobs]
+        self.swings = prices.swings(prices.daily(hourly))
 
     def fast(self):
         """Load prices and the newest headlines."""
@@ -54,7 +56,7 @@ class Sources:
         :return: Series by time
         """
         now = pd.Timestamp.now("UTC")
-        line = prices.candles(coin, "15m", now - pd.Timedelta(days=52))
+        line = prices.bars(coin, "15m", now - pd.Timedelta(days=52))["close"]
         return line.set_axis(line.index.where(line.index <= now, now))
 
     def tick(self):

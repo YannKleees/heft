@@ -4,30 +4,58 @@ import io
 import json
 import urllib.request
 
+import numpy as np
 import pandas as pd
 
 from heft import download
+from heft.market import ZONE, sessions
 
 HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
 NASDAQ = "xyz:XYZ100"  # contract on the Nasdaq 100 that trades day and night
 
 
-def candles(coin, interval, start):
+def bars(coin, interval, start):
     """
-    Load the price of a contract. The source keeps the last 5000 candles.
+    Load the price of a contract. The source keeps the last 5000 bars.
 
     :param coin: name of the contract
-    :param interval: length of a candle, such as 15m or 1h
+    :param interval: length of a bar, such as 15m or 1h
     :param start: first time in UTC
-    :return: Series of closing prices by the time at which each candle ended
+    :return: DataFrame with open, high, low and close by the time at which each bar ended
     """
     ask = {"coin": coin, "interval": interval, "startTime": int(start.timestamp() * 1000), "endTime": 2**42}
     body = json.dumps({"type": "candleSnapshot", "req": ask}).encode()
     req = urllib.request.Request(HYPERLIQUID, body, {"Content-Type": "application/json"})
-    found = json.loads(download.read(req))
-    ends = pd.to_datetime([row["T"] + 1 for row in found], unit="ms", utc=True)
-    return pd.Series([float(row["c"]) for row in found], ends, name=coin)
+    df = pd.DataFrame(json.loads(download.read(req)))
+    ends = pd.DatetimeIndex(pd.to_datetime(df["T"] + 1, unit="ms", utc=True), name="time")
+    names = {"o": "open", "h": "high", "l": "low", "c": "close"}
+    return df[list(names)].astype(float).rename(columns=names).set_index(ends)
+
+
+def swings(daily):
+    """
+    Estimate how much a price swung in each session from its four daily prices (Garman and Klass, 1980).
+
+    :param daily: DataFrame with open, high, low and close by date
+    :return: Series of the variance in percent squared
+    """
+    span, change = np.log(daily["high"] / daily["low"]), np.log(daily["close"] / daily["open"])
+    return (1e4 * (0.5 * span**2 - (2 * np.log(2) - 1) * change**2)).clip(lower=0.01).rename("swing")
+
+
+def daily(hourly):
+    """
+    Sum up the hours from 9:00 to 16:00 in New York.
+
+    :param hourly: result of :func:`bars` for one hour
+    :return: DataFrame with open, high, low and close by session date
+    """
+    starts = (hourly.index - pd.Timedelta(hours=1)).tz_convert(ZONE).tz_localize(None)
+    inside = (starts.hour >= 9) & (starts.hour < 16)
+    parts = hourly[inside].groupby(starts[inside].normalize())
+    df = parts.agg({"open": "first", "high": "max", "low": "min", "close": "last"})
+    return df[df.index.isin(sessions(df.index[0], df.index[-1]))]
 
 
 def newest():

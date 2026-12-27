@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from remotezip import RemoteZip
 
-from evaluate import DURING, HOURS, PAST, RECENT, usual
+from evaluate import DURING, HOURS, PAST, RECENT, SWINGS, usual
 from heft import forecast, market, news, prices
 from heft.desk import Desk
 from heft.sessions import SEASON
@@ -60,21 +60,22 @@ def history():
 
 def fund():
     """
-    Load daily opening and closing prices of QQQ, the fund that follows the Nasdaq 100.
+    Load daily prices of QQQ, the fund that follows the Nasdaq 100.
 
     The opening stands in for the price before the session, which nobody recorded for free back then.
 
-    :return: DataFrame by date with gap, the move until the opening, and rest, the move after it, in percent
+    :return: DataFrame by date with gap, the move until the opening, and rest, the move after it, in percent, and swings
     """
     path = news.CACHE / "fund.csv"
     if not path.exists():
         with RemoteZip(FNSPID + "Stock_price/full_history.zip") as files:
             path.write_bytes(files.read("full_history/QQQ.csv"))
     df = pd.read_csv(io.BytesIO(path.read_bytes()), index_col="date", parse_dates=True).sort_index()
-    return pd.DataFrame({
+    moves = pd.DataFrame({
         "gap": 100 * (df["open"] / df["close"].shift() - 1), "rest": 100 * (df["close"] / df["open"] - 1),
         "change": 100 * (df["close"] / df["close"].shift() - 1),
     }).dropna()
+    return moves, prices.swings(df)
 
 
 def tones(desk, headlines, days):
@@ -140,10 +141,16 @@ def main():
     The price source drops old candles, so 2026 sessions that were saved before are kept.
     """
     desk, fear, close = Desk(), prices.official("VXNCLS"), prices.official("NASDAQ100")
-    past = fund()["2007":"2020-05"]
+    past, swings = fund()
+    past, swings = past["2007":"2020-05"], swings["2006":"2020-05"]
     past.join(tones(desk, history(), past.index)).round(5).to_csv(PAST)
     start = pd.Timestamp("2026-06-01", tz="UTC")
-    hourly = prices.candles(prices.NASDAQ, "1h", start)
+    bars = prices.bars(prices.NASDAQ, "1h", start)
+    hourly = bars["close"]
+    new = prices.swings(prices.daily(bars[bars.index < pd.Timestamp.now("UTC").normalize()]))
+    if SWINGS.exists():
+        new = pd.read_csv(SWINGS, index_col=0, parse_dates=True)["swing"]["2026":].combine_first(new)
+    pd.concat([swings, new]).rename_axis("date").round(4).to_csv(SWINGS)
     if not HOURS.exists():
         HOURS.write_text(json.dumps(overnight(hourly[:SEASON], fear)) + "\n")
     first = hourly.index[0].tz_localize(None).normalize() + pd.Timedelta(days=5)

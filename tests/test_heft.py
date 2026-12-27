@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 import evaluate
+import trade
 from heft import forecast, market, news, prices
 from heft.desk import Desk
 from heft.sessions import Sessions
@@ -16,7 +17,7 @@ from heft.tone import Tone, words
 
 LEVELS = np.linspace(0.01, 0.99, 99)
 RULE = {
-    "news": 0.3, "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01],
+    "news": 0.3, "weights": [0, 0.1, 0.2, 0.1, 0.1], "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01],
     "levels": list(LEVELS), "shape": list(LEVELS * 4 - 2),
 }
 
@@ -98,15 +99,25 @@ def test_published_numbers_match_the_saved_sessions():
         assert saved[name]["sessions"] == len(df["2010":])
 
 
-def test_volatility_is_only_used_once_published():
+def test_only_published_swings_are_used():
     days = pd.DatetimeIndex(["2026-12-22", "2026-12-23", "2026-12-24"])
-    fear = pd.Series([10.0, 20.0, 30.0], days) * np.sqrt(252)
+    fear, swings = pd.Series([10.0, 20.0, 30.0], days) * np.sqrt(252), pd.Series([1.0, 2.0, 6.0], days)
+    known = np.exp(forecast.facts(swings, fear, pd.DatetimeIndex(["2026-12-24", "2026-12-28"])))
+    assert known.loc["2026-12-28"].tolist() == pytest.approx([6, 3, 3, 400])
+    assert known.loc["2026-12-24"].tolist() == pytest.approx([2, 1.5, 1.5, 100])
     assert evaluate.usual(fear, pd.DatetimeIndex(["2026-12-28"])).iloc[0] == pytest.approx(20)
+
+
+def test_swings_count_only_the_session():
+    times = pd.date_range("2026-12-22 14:00", periods=9, freq="h", tz="UTC") + pd.Timedelta(hours=1)
+    bars = pd.DataFrame({"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0}, times)
+    bars.iloc[7:, 1] = 200.0  # after the close
+    assert prices.daily(bars)["high"].tolist() == [101.0]
 
 
 def test_simple_ranges_follow_the_price_before_the_opening():
     days = pd.date_range("2026-01-01", periods=20)
-    df = pd.DataFrame({"gap": 1.0, "rest": np.linspace(-1, 1, 20), "day": 1.0, "swings": 2.0}, days)
+    df = pd.DataFrame({"gap": 1.0, "rest": np.linspace(-1, 1, 20), "index": 1.0, "recent": 2.0}, days)
     for one in evaluate.simple(df, df).values():
         assert ((one["low"] + one["high"]) / 2).to_numpy() == pytest.approx(1.0)
 
@@ -120,6 +131,7 @@ def sessions(tmp_path):
     sources = SimpleNamespace(
         line=pd.Series(np.linspace(100, 110, len(times)), times), others={}, agenda=[], news=headlines,
         close=pd.Series(np.linspace(25000, 26000, len(days)), days), fear=pd.Series(20.0, days),
+        swings=pd.Series(1.0, days),
     )
     desk = SimpleNamespace(night=lambda news, day, until=None: news)
     return Sessions(sources, desk, RULE, tmp_path / "replays.json", tmp_path / "live.json")
@@ -186,7 +198,7 @@ def test_many_viewers_ask_the_price_source_once(monkeypatch):
 
 def test_range_narrows_during_a_session():
     days = pd.date_range("2026-06-01", periods=60)
-    df = pd.DataFrame({"day": 1.0, "change": 0.0}, days)
+    df = pd.DataFrame({"change": 0.0} | dict.fromkeys(evaluate.KNOWN, 0.0), days)
     walk = np.random.default_rng(0).normal(size=(60, 8)).cumsum(axis=1) / 3
     moves = pd.DataFrame(walk, days, [str(hour) for hour in range(9, 17)])
     scores = evaluate.updates(df, moves, RULE)
@@ -208,3 +220,24 @@ def test_path_agrees_with_single_lookups(sessions):
     assert way[0] == (start, 0.0)
     assert way[1:] == [(when, pytest.approx(prices.move(line, start, when))) for when, _ in way[1:]]
     assert way[-1][0] == end
+
+
+def test_agent_cannot_see_the_future():
+    days, rng = pd.date_range("2020-01-01", periods=600), np.random.default_rng(0)
+    mornings = pd.DataFrame({"chance": rng.random(600), "tone": 0.0, "spread": 1 + rng.random(600), "recent": 1.0}, days)
+    outcomes = pd.DataFrame(rng.normal(size=(600, 2)), days, ["day", "night"])
+    returns, choices = trade.simulate(mornings, outcomes)
+    changed, future = mornings.copy(), outcomes.copy()
+    changed.iloc[400:], future.iloc[400:] = 0.9, 5.0
+    again, others = trade.simulate(changed, future)
+    pd.testing.assert_frame_equal(returns[:400], again[:400])
+    assert choices[:401] == others[:401]
+    assert choices[401:] != others[401:]
+
+
+def test_every_trade_costs_money():
+    days = pd.date_range("2020-01-01", periods=3)
+    mornings = pd.DataFrame({"chance": [0.9, 0.1, 0.9], "tone": 0.0, "spread": 1.0, "recent": 1.0}, days)
+    returns, _ = trade.simulate(mornings, pd.DataFrame({"day": 0.0, "night": 0.0}, days), cost=0.02)
+    assert returns["Buy and hold"].tolist() == pytest.approx([-0.02, 0, 0])
+    assert returns["Heft's direction"].tolist() == pytest.approx([-0.04] * 3)
