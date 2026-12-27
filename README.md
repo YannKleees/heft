@@ -203,19 +203,14 @@ Heft is an experiment, not investment advice.
 | [FNSPID](https://huggingface.co/datasets/Zihan1004/FNSPID) by Dong, Fan and Peng | Headlines and QQQ prices until 2020, `data/past.csv` is derived from it | CC BY-NC 4.0 |
 | [DistilRoBERTa financial news](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) by Manuel Romero, [converted](https://huggingface.co/Xenova/distilroberta-finetuned-financial-news-sentiment-analysis) by Xenova | Tone | Apache 2.0 |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish | Merging stories | MIT |
-| [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [pandas](https://pandas.pydata.org), [NumPy](https://numpy.org), [ONNX Runtime](https://onnxruntime.ai), [Tokenizers](https://github.com/huggingface/tokenizers), [Model2Vec](https://github.com/MinishLab/model2vec) and the other packages in `requirements.txt` | Server, arithmetic and models | Open source licences of the projects |
 | [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu | Font | OFL 1.1 |
 
 Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshot, no headlines are stored in this repository.
 
 Libraries: FastAPI, uvicorn, pandas, PyArrow, NumPy, ONNX Runtime, Tokenizers, model2vec, huggingface_hub, remotezip, pytest.
 
-## Who made this
-
-Yann Klees, student of Applied Data Science at Utrecht University, for the hackathon AI in Finance 2026/27. An AI coding assistant (Claude) helped to write code, tests and texts.
-
 ## Licence
 
 The code and the logo are under the [MIT licence](LICENSE). Data, headlines, models and the font keep the terms listed above. `data/past.csv` may not be used commercially.
 
-Made by Yann Klees with an AI coding assistant. The design follows ideas from [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
+Made by Yann Klees, student of Applied Data Science at Utrecht University, with the help of an AI coding assistant (Claude). The design follows ideas from [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
