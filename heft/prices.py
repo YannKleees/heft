@@ -83,4 +83,6 @@ def path(series, start, end):
     :param end: last moment
     :return: list of pairs of time and change in percent
     """
-    return [(start, 0.0)] + [(when, move(series, start, when)) for when in series[start:end].index if when > start]
+    part = series[start:end]
+    part = 100 * (part[part.index > start] / at(series, start) - 1)
+    return [(start, 0.0), *zip(part.index, part.tolist(), strict=True)]

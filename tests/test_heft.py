@@ -12,7 +12,7 @@ from heft import forecast, market, news, prices
 from heft.desk import Desk
 from heft.sessions import Sessions
 from heft.sources import OTHERS, Sources
-from heft.tone import words
+from heft.tone import Tone, words
 
 LEVELS = np.linspace(0.01, 0.99, 99)
 RULE = {
@@ -192,3 +192,19 @@ def test_range_narrows_during_a_session():
     scores = evaluate.updates(df, moves, RULE)
     widths = [scores[f"{hour}:00"]["Heft"]["width"] for hour in range(10, 16)]
     assert widths == sorted(widths, reverse=True)
+
+
+def test_every_headline_is_read_once():
+    tone, asked = Tone.__new__(Tone), []
+    tone.known, tone.judge = {}, lambda titles: asked.append(titles) or [float(len(title)) for title in titles]
+    assert tone(["a", "bb", "a"]).tolist() == [1, 2, 1]
+    assert tone(["bb", "ccc"]).tolist() == [2, 3]
+    assert asked == [["a", "bb"], ["ccc"]]
+
+
+def test_path_agrees_with_single_lookups(sessions):
+    line, start, end = sessions.sources.line, utc("2026-12-24 18:05"), utc("2026-12-28 14:00")
+    way = prices.path(line, start, end)
+    assert way[0] == (start, 0.0)
+    assert way[1:] == [(when, pytest.approx(prices.move(line, start, when))) for when, _ in way[1:]]
+    assert way[-1][0] == end

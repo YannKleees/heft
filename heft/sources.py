@@ -1,6 +1,7 @@
 """Everything Heft downloads, kept fresh in one place."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
 import pandas as pd
@@ -29,14 +30,20 @@ class Sources:
 
     def slow(self):
         """Load what changes at most once a day."""
-        self.archive, self.agenda = news.archive(), agenda.refresh()
-        self.close, self.fear = prices.official("NASDAQ100"), prices.official("VXNCLS")
+        with ThreadPoolExecutor() as pool:
+            jobs = [
+                pool.submit(news.archive), pool.submit(agenda.refresh),
+                pool.submit(prices.official, "NASDAQ100"), pool.submit(prices.official, "VXNCLS"),
+            ]
+            self.archive, self.agenda, self.close, self.fear = [job.result() for job in jobs]
 
     def fast(self):
         """Load prices and the newest headlines."""
-        lines = {coin: self.history(coin) for coin in [prices.NASDAQ, *OTHERS.values()]}
-        self.line, self.others = lines[prices.NASDAQ], {name: lines[coin] for name, coin in OTHERS.items()}
-        found = pd.concat([self.archive, news.live(self.archive["time"].iloc[-1]), news.collect()])
+        with ThreadPoolExecutor() as pool:
+            missed, feeds = pool.submit(news.live, self.archive["time"].iloc[-1]), pool.submit(news.collect)
+            self.line, *lines = pool.map(self.history, [prices.NASDAQ, *OTHERS.values()])
+        self.others = dict(zip(OTHERS, lines, strict=True))
+        found = pd.concat([self.archive, missed.result(), feeds.result()])
         self.news = found.sort_values("time").drop_duplicates(["title", "source"], ignore_index=True)
 
     def history(self, coin):

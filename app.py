@@ -46,7 +46,6 @@ def record():
 
     :return: dict with the finished sessions, the coming session and the long tests
     """
-    app.state.sources.refresh()
     sessions = app.state.sessions
     return {
         "sessions": sessions.record(), "coming": f"{sessions.days()[-1]:%Y-%m-%d}",
@@ -62,7 +61,6 @@ def session(day: str):
     :param day: session date
     :return: dict, see Sessions.show
     """
-    app.state.sources.refresh()
     day = pd.to_datetime(day, errors="coerce")
     if day not in app.state.sessions.days():
         raise HTTPException(404, "There was no session on this day.")

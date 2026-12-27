@@ -43,8 +43,21 @@ class Tone:
         self.tokens.enable_truncation(48)
         self.tokens.enable_padding(pad_id=1, pad_token="<pad>")
         self.model = ort.InferenceSession(hf_hub_download(MODEL, "onnx/model_int8.onnx"))
+        self.known = {}
 
     def __call__(self, titles):
+        """
+        Score headlines, but read each one only once.
+
+        :param titles: list of headlines
+        :return: array with one score per headline
+        """
+        new = [title for title in dict.fromkeys(titles) if title not in self.known]
+        if new:
+            self.known |= zip(new, self.judge(new), strict=True)
+        return np.array([self.known[title] for title in titles])
+
+    def judge(self, titles):
         """
         Score headlines from -1, bad for the market, to 1, good for the market.
 
