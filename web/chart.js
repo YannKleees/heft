@@ -133,11 +133,12 @@ function drawNumbers(m, data, view, right) {
     number = done ? note : big,
     worth = move => (done || m.height < 320 ? [] : [gain(move)]);
   const marks = [
-    { move: view.high, text: value(view.high), size: number, over: ["Likely close"], under: worth(view.high) },
+    { move: view.high, text: value(view.high), size: number, under: worth(view.high) },
     {
       move: 0,
       text: value(0),
       size: note,
+      quiet: true,
       over: done ? [] : [`${rise}% higher`],
       under: done ? [] : [`${100 - rise}% lower`],
     },
@@ -146,7 +147,6 @@ function drawNumbers(m, data, view, right) {
       text: value(view.low),
       size: number,
       over: worth(view.low),
-      under: m.small ? ["8 of 10 land", "in between"] : ["8 of 10 land in between"],
     },
     ...(done
       ? [
@@ -155,13 +155,7 @@ function drawNumbers(m, data, view, right) {
             text: value(data.result),
             size: big,
             name: "strong",
-            under: [
-              view.low <= data.result && data.result <= view.high
-                ? "Closed inside"
-                : m.small
-                  ? "Outside"
-                  : "Closed outside",
-            ],
+            under: [view.low <= data.result && data.result <= view.high ? "Inside" : "Outside"],
           },
         ]
       : []),
@@ -182,11 +176,13 @@ function drawNumbers(m, data, view, right) {
     mark.y = Math.min(mark.y, i ? marks[i - 1].y - marks[i - 1].up - mark.down - 4 : m.height - mark.down - 8);
   });
   const beside = mark =>
+    `<g class="${mark.quiet ? "quiet" : ""}">` +
     mark.over
       .map((line, i) => words(right, mark.y - mark.size / 2 - 5 - (mark.over.length - 1 - i) * note, line))
       .join("") +
     `<text x="${right}" y="${mark.y + mark.size * 0.35}" class="${(done && mark.name !== "strong") || (mark.move === 0 && mark.size === note) ? "" : "strong"}" style="font-size:${mark.size === note ? 15 : mark.size}px">${mark.text}</text>` +
-    mark.under.map((line, i) => words(right, mark.y + mark.size / 2 + 13 + i * note, line)).join("");
+    mark.under.map((line, i) => words(right, mark.y + mark.size / 2 + 13 + i * note, line)).join("") +
+    "</g>";
   return marks.map(beside).join("");
 }
 
@@ -254,21 +250,23 @@ function drawChart(svg, data, view, picked, fresh) {
     right = m.width - m.label + (m.small ? 12 : 24);
   const found = findPlace(m, edge),
     spot = picked ? m.column(+new Date(picked.time)) * cell + side / 2 : null,
-    last = m.known.at(-1),
-    fixed = done || m.at >= +new Date(data.opening) - 18e5;
+    last = m.known.at(-1);
   svg.innerHTML = `
     ${spot === null ? "" : `<rect x="${spot - 1.5}" y="${first}" width="3" height="${end - first}" class="p3"/>`}
     <g class="${fresh ? "ahead" : ""}">${ahead}${view.time > m.at ? outline.map(one => `<path d="M${one}" class="outline"/>`).join("") : ""}${real}</g>
     <g class="${fresh ? "night" : ""}">${night}</g>
     <line x1="0" x2="${right - 12}" y1="${zero}" y2="${zero}" class="zero"/>
     ${line(split, "made")}${open - split > 12 ? line(open, "open") : ""}
-    ${words(split - 8, first + 9, fixed ? "Forecast made" : `Now ${price(data, data.gap)}`, 'text-anchor="end"')}
-    ${open + 68 < right || !m.small ? words(open + 8, first + 9, "Opening") : ""}
+    ${done ? "" : words(split - 8, first + 9, price(data, last[1]), 'text-anchor="end" class="strong"')}
     ${data.tick ? `<circle cx="${m.column(last[0]) * cell + side / 2}" cy="${top(m.row(last[1])) + side / 2}" r="${side}" class="now"/>` : ""}
     ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${side + 6}" height="${side + 6}" rx="3" class="result"/>` : ""}
-    ${found ? words(found.left, zero + (found.above ? -10 : 20), "Last close") : ""}
     ${drawNumbers(m, data, view, right)}
-    ${words(edge, m.height - 8, moment(data.start))}${words(m.columns * cell, m.height - 8, `Close, ${moment(data.closing)}`, 'text-anchor="end"')}`;
+    <g class="quiet">
+      ${done ? words(split - 8, first + 9, "Forecast made", 'text-anchor="end"') : ""}
+      ${open + 68 < right || !m.small ? words(open + 8, first + 9, "Opening") : ""}
+      ${found ? words(found.left, zero + (found.above ? -10 : 20), "Last close") : ""}
+      ${words(edge, m.height - 8, moment(data.start))}${words(m.columns * cell, m.height - 8, `Close, ${moment(data.closing)}`, 'text-anchor="end"')}
+    </g>`;
   svg.setAttribute(
     "aria-label",
     `${data.name} since the last close at ${price(data, 0)}. Likely close ${price(data, view.low)} to ${price(data, view.high)}. The chance of a higher close is ${Math.round(100 * view.chance)}%.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,

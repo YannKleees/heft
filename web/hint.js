@@ -7,6 +7,8 @@ const hint = (() => {
   let parts = [],
     shown = null;
 
+  const small = () => window.innerWidth <= 800;
+
   /** Describe an element of the page. */
   function element(id, name, text) {
     const range = document.createRange();
@@ -29,11 +31,7 @@ const hint = (() => {
       done = data.result !== null,
       found = [
         element("pick", "Stock", "Choose one of 12 stocks or the Nasdaq 100."),
-        element(
-          "verdict",
-          "The answer",
-          "Compares the move with all others since June. Normal means at least 3 of 10 were as large.",
-        ),
+        element("verdict", "The answer", `${$("verdict").title} Normal means at least 3 of 10.`),
         element("stake", "Your money", "Type what you have in the stock. All amounts follow."),
         element("replay", "Replay", "Plays a finished day in ten seconds."),
       ];
@@ -100,14 +98,29 @@ const hint = (() => {
       });
     for (const [link, name, text] of [
       ["news", "News", "Opens the newspaper. Every headline links to its article."],
-      ["record", "Track record", "Every past forecast, also the wrong ones."],
+      ["record", "Record", "Every past forecast, also the wrong ones."],
       ["markets", "Markets", "How the other stocks move right now."],
-      ["proof", "How good is it", "Tests against simple rules."],
+      ["proof", "Proof", "Tests against simple rules."],
     ]) {
       const area = document.querySelector(`footer a[href="#${link}"]`).getBoundingClientRect();
       found.push({ name, text, box: area, x: area.left + area.width / 2, y: area.top + 10 });
     }
     parts = found.filter(Boolean);
+    // On a phone the tour stays short.
+    if (small())
+      parts = [
+        "The answer",
+        "Your money",
+        "Real price",
+        "2 of 10",
+        "8 of 10",
+        "Upper edge",
+        "Lower edge",
+        "News",
+        "Proof",
+      ]
+        .map(name => parts.find(part => part.name === name))
+        .filter(Boolean);
   }
 
   /** Draw a curved arrow that ends at a part. */
@@ -131,9 +144,10 @@ const hint = (() => {
     return above ? [true, Math.max(area.top + 48, top - 44)] : [false, Math.min(area.bottom - 44, end + 64)];
   }
 
-  /** Mark all parts and draw the first arrows. */
+  /** Mark all parts and draw the first arrows. On a phone the parts come one after the other. */
   function overview() {
     shown = null;
+    if (small()) return explain(parts[0]);
     card.hidden = true;
     const area = $("plot").getBoundingClientRect(),
       start = area.left + Math.max(grid.night, grid.column(view.time) + 1) * grid.cell + 14;
@@ -156,18 +170,25 @@ const hint = (() => {
     shown = part;
     card.replaceChildren(make("b", part.name), document.createTextNode(part.text));
     card.hidden = false;
+    const { x, y, width: wide, height: tall } = part.box,
+      frame = `<rect x="${x}" y="${y}" width="${wide}" height="${tall}" rx="6"/>`;
+    if (small()) {
+      const { innerWidth: w, innerHeight: h } = window;
+      card.append(make("span", `${parts.indexOf(part) + 1}/${parts.length}`));
+      Object.assign(card.style, y + tall / 2 > h * 0.55 ? { top: "64px", bottom: "" } : { top: "", bottom: "72px" });
+      canvas.innerHTML = `<path class="shade" d="M0 0H${w}V${h}H0ZM${x} ${y}V${y + tall}H${x + wide}V${y}Z"/>${frame}`;
+      return;
+    }
     const { innerWidth: width, innerHeight: height } = window,
       right = part.x < width / 2,
       below = part.y < height / 2,
       keep = (value, most) => Math.max(12, Math.min(most - 12, value)),
-      x = keep(right ? part.x + 56 : part.x - 56 - card.offsetWidth, width - card.offsetWidth),
-      y = keep(below ? part.y + 56 : part.y - 56 - card.offsetHeight, height - card.offsetHeight);
-    card.style.left = `${x}px`;
-    card.style.top = `${y}px`;
-    const start = Math.max(x + 16, Math.min(x + card.offsetWidth - 16, part.x + (right ? 40 : -40)));
-    canvas.innerHTML =
-      `<rect x="${part.box.x}" y="${part.box.y}" width="${part.box.width}" height="${part.box.height}" rx="6"/>` +
-      arrow(start, below ? y : y + card.offsetHeight, part.x, part.y);
+      cardX = keep(right ? part.x + 56 : part.x - 56 - card.offsetWidth, width - card.offsetWidth),
+      cardY = keep(below ? part.y + 56 : part.y - 56 - card.offsetHeight, height - card.offsetHeight);
+    card.style.left = `${cardX}px`;
+    card.style.top = `${cardY}px`;
+    const start = Math.max(cardX + 16, Math.min(cardX + card.offsetWidth - 16, part.x + (right ? 40 : -40)));
+    canvas.innerHTML = frame + arrow(start, below ? cardY : cardY + card.offsetHeight, part.x, part.y);
   }
 
   /** Find the smallest part under the pointer. */
@@ -203,6 +224,10 @@ const hint = (() => {
   }
 
   layer.onpointermove = event => event.pointerType === "mouse" && explain(under(event));
-  layer.onpointerdown = event => (event.pointerType === "mouse" ? toggle(false) : explain(under(event)));
+  layer.onclick = event => {
+    if (!small()) return event.pointerType === "mouse" ? toggle(false) : explain(under(event));
+    const next = parts[parts.indexOf(shown) + 1];
+    next ? explain(next) : toggle(false);
+  };
   return { toggle, step };
 })();

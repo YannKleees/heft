@@ -44,7 +44,9 @@ const signed = (move, digits = 2) =>
 const date = day =>
   new Date(`${day}T12:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const short = day =>
-  new Date(`${day}T12:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  new Date(`${day}T12:00Z`)
+    .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+    .replace(",", "");
 const clock = time => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const moment = time => `${new Date(time).toLocaleDateString("en-GB", { weekday: "short" })} ${clock(time)}`;
 
@@ -118,31 +120,24 @@ function drawAnswer(seen) {
     still = Math.abs(move) < 0.05 || !sizes.length,
     verdict = share >= 0.3 ? "normal" : share >= 0.1 ? "larger than usual" : "unusual",
     way = Math.abs(move) < 0.05 ? "unchanged" : `${move < 0 ? "down" : "up"} ${Math.abs(move).toFixed(1)}%`;
-  say(
-    "verdict",
-    `${called()} ${done ? `closed ${way}` : over ? `was ${way} at the close` : `is ${way} since the last close`}.${still ? "" : ` That is ${verdict}.`}`,
-  );
+  say("verdict", `${called()} ${done ? "closed" : over ? "was" : "is"} ${way}.${still ? "" : ` That is ${verdict}.`}`);
   const often = Math.min(9, Math.round(10 * share));
-  say(
-    "share",
-    still
-      ? ""
-      : share >= 0.1
-        ? `${often} of 10 ${unit} ${often === 1 ? "moves" : "move"} at least this much.`
-        : share
-          ? `Only 1 of ${Math.round(1 / share)} ${unit} moves this much.`
-          : `None of the last ${sizes.length} ${unit} moved this much.`,
-  );
-  const range = over && !travel ? grid.first : view;
-  const [low, high] = [gain(range.low), gain(range.high)];
-  say("lead", done ? "" : "With ");
+  $("verdict").title = still
+    ? "Compared with the last close."
+    : share >= 0.1
+      ? `Since the last close. ${often} of 10 ${unit} ${often === 1 ? "moves" : "move"} at least this much.`
+      : share
+        ? `Since the last close. Only 1 of ${Math.round(1 / share)} ${unit} moves this much.`
+        : `Since the last close. None of the last ${sizes.length} ${unit} moved this much.`;
+  const range = over && !travel ? grid.first : view,
+    [low, high] = [range.low, range.high].map(edge => money(amount * (1 + edge / 100)));
   say(
     "worth",
     done
-      ? ` became ${money(amount * (1 + move / 100), 2)}, the forecast was ${low} to ${high}.`
+      ? ` became ${money(amount * (1 + move / 100))}. The forecast was ${low} to ${high}.`
       : over
-        ? `, the forecast was ${low} to ${high}.`
-        : `, 8 of 10 days like this end between ${low} and ${high} since the last close.`,
+        ? `. The forecast was ${low} to ${high}.`
+        : ` becomes ${low} to ${high} on 8 of 10 days.`,
   );
   // The strip only grows, otherwise the chart would jump when a number gets shorter.
   $("answer").style.setProperty("--tall", `${tall}px`);
@@ -177,6 +172,7 @@ $("amount").onkeydown = event => {
 function wait(text) {
   busy = text;
   $("when").ariaLive = "polite";
+  $("when").className = "";
   $("when").textContent = text;
 }
 
@@ -185,28 +181,25 @@ function drawStatus() {
   if (busy || playing) return;
   $("when").ariaLive = "off";
   const now = new Date(),
-    move = live?.moves[data.name],
     opening = new Date(data.opening) > now;
   if (data.result !== null) return ($("when").textContent = "");
   const next = opening ? `Opens in ${until(data.opening)}` : `Closes in ${until(data.closing)}`;
+  const lost = now - heard > 15000;
+  $("when").className = lost ? "" : "idle";
   $("when").textContent =
     new Date(data.closing) < now
       ? data.asset === "NDX"
         ? "Waiting for the official close"
         : `Closed at ${clock(data.closing)}`
-      : now - heard > 15000
-        ? `${next}. No live price, last one from ${moment(data.tick?.[0] ?? data.price.at(-1)[0])}`
-        : move === undefined
-          ? next
-          : `${price(data, move)} now. ${next}`;
+      : lost
+        ? `No live price since ${moment(data.tick?.[0] ?? data.price.at(-1)[0])}`
+        : next;
 }
 
 /** Show what other markets do. The lines stay when only prices change, so that they can be clicked at any time. */
 function drawMarkets() {
   const others = Object.entries(data.others).filter(one => one[1].length),
     lines = $("others");
-  $("night").textContent =
-    `${called()} moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The others since the last close:`;
   if ([...lines.children].map(line => line.dataset.name).join() !== others.map(one => one[0]).join())
     lines.replaceChildren(
       ...others.map(([name]) => {
@@ -235,7 +228,8 @@ function drawMarkets() {
 function draw(fresh = false) {
   $("name").textContent = data.name;
   $("asset").value = data.asset;
-  $("day").textContent = ` ${short(data.day)}`;
+  const [week, ...day] = short(data.day).split(/ (.*)/);
+  $("day").replaceChildren(make("span", ` ${week} `), day[0]);
   $("back").disabled = data.day === past.sessions[0]?.day;
   $("next").disabled = $("live").disabled = data.day === past.coming;
   $("replay").hidden = !past.sessions.length;
@@ -285,7 +279,7 @@ async function replay() {
     to = +new Date(data.closing),
     times = data.price.map(one => +new Date(one[0])),
     moves = data.price.map(one => one[1]);
-  $("replay").textContent = "Stop";
+  $("replay").ariaPressed = true;
   $("plot").onpointerleave();
   const step = now => {
     if (playing !== me) return;
@@ -293,7 +287,8 @@ async function replay() {
     if (time >= to) return stop();
     travel = [time, between(times, moves, time)];
     paint();
-    $("when").textContent = `${moment(time)}, ${price(data, travel[1])}`;
+    $("when").className = "";
+    $("when").textContent = moment(time);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -303,7 +298,7 @@ async function replay() {
 function stop() {
   playing = 0;
   travel = null;
-  $("replay").textContent = "Replay";
+  $("replay").ariaPressed = false;
   paint();
   drawStatus();
 }
@@ -328,9 +323,11 @@ function drawNews() {
 /** List the past sessions, the latest first. The one on screen is marked. */
 function drawRecord() {
   const hits = past.sessions.filter(inside).length;
-  $("hits").textContent = !past.sessions.length
-    ? "No finished sessions yet."
-    : `${hits} of the last ${past.sessions.length} closes landed inside, ${Math.round((100 * hits) / past.sessions.length)}%. The target is 80%. The block is the real close, hollow when it missed.${past.sessions.some(row => row.live) ? " A dot marks forecasts written down before the opening." : ""}`;
+  $("hits").textContent = past.sessions.length
+    ? `${hits} of ${past.sessions.length} closes inside, ${Math.round((100 * hits) / past.sessions.length)}%`
+    : "No finished sessions yet.";
+  $("hits").title =
+    "The target is 80%. The block is the real close, hollow when it missed. A dot marks forecasts written down before the opening.";
   const list = `${past.asset} ${past.coming} ${past.sessions.length}`;
   if (listed !== list) {
     // A few very large days would make all other lines tiny, so they end at the border.
@@ -401,11 +398,13 @@ $("plot").onpointermove = event => {
   if (plan) box.append(make("div", plan.title));
   if (near.length) box.append(make("div", near[0].title + (near.length > 1 ? ` and ${near.length - 1} more` : "")));
   box.hidden = $("cross").hidden = false;
+  $("plot").className = "pointed";
   $("cross").style.left = `${(column + 0.5) * grid.cell - 2}px`;
   box.style.left = `${x > area.width / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
   box.style.top = `${Math.min(y + 16, area.height - box.offsetHeight - 8)}px`;
 };
 $("plot").onpointerleave = () => {
+  $("plot").className = "";
   $("tip").hidden = $("cross").hidden = true;
   if ((!travel && !picked) || playing) return;
   picked = travel = null;
@@ -465,18 +464,12 @@ function proveStocks() {
     ([size, one]) =>
       `<tr><td>${size[0].toUpperCase()}${size.slice(1)}</td><td>${count(one["stock days"])}</td><td>${percent(one.inside)}</td></tr>`,
   );
-  return `<p>In 2026, ${percent(now.Heft.inside)} of closes landed inside the range. The target is 80%.</p>
+  return `<p>${percent(now.Heft.inside)} inside in 2026, target 80%</p>
     ${compare(now, `${count(now["stock days"])} stock days`, names)}
-    <p>All stocks share one rule. It learned until 2023 and never saw 2026.</p>
-    <p>The penalty counts width and misses, so lower is better. Heft has the lowest, but the lead over the best simple rule is small. In 2010 to 2023 it won for ${beaten[strong]} of ${before.stocks} companies against that rule and for ${beaten["recent price swings"]} against recent swings alone.</p>
-    <p>During the session the range follows the price and narrows. On ${count(during["stock days"])} stock days of 2026 it held:</p>
-    ${byHour(during)}
-    <h3>Large overnight moves</h3>
-    <p>After a large move the range gets wider. This is how often it held in 2010 to 2023:</p>
-    <table><tr><th>Times a usual day</th><th>stock days</th><th>inside</th></tr>${sizes.join("")}</table>
-    <p>After a large fall the price fell further on ${percent(before["fell further after a large fall overnight"])} of days, so about a coin flip.</p>
-    <p>${written()} Stock closes are the price of the contract at the close.</p>
-    <details><summary>2010 to 2023</summary>${compare(before, `${count(before["stock days"])} stock days`, names)}</details>`;
+    <details><summary>2010 to 2023</summary>${compare(before, `${count(before["stock days"])} stock days`, names)}<p>Heft won for ${beaten[strong]} of ${before.stocks} companies against the best simple rule and for ${beaten["recent price swings"]} against recent swings alone.</p></details>
+    <details><summary>Large overnight moves</summary><table><tr><th>Times a usual day</th><th>stock days</th><th>inside</th></tr>${sizes.join("")}</table><p>After a large fall the price fell further on ${percent(before["fell further after a large fall overnight"])} of days, so about a coin flip.</p></details>
+    <details><summary>During the session</summary>${byHour(during)}<p>${count(during["stock days"])} stock days of 2026.</p></details>
+    <details><summary>How it was tested</summary><p>The penalty counts width and misses, so lower is better. All stocks share one rule that learned until 2023 and never saw 2026.</p><p>${written()} Stock closes are the price of the contract at the close.</p></details>`;
 }
 
 /** Explain the tests of the Nasdaq 100. */
@@ -491,16 +484,12 @@ function proveIndex() {
       "recent price swings": "Recent swings",
     };
   const table = scores => compare(scores, `${scores.sessions.toLocaleString("en")} sessions`, names);
-  return `<p>In 2026, ${percent(range["2026"].Heft.inside)} of closes landed inside the range. The target is 80%.</p>
+  return `<p>${percent(range["2026"].Heft.inside)} inside in 2026, target 80%</p>
     ${table(range["2026"])}
-    <p>Misses are as frequent as promised (Kupiec test, p = ${range["2010 to 2020"]["coverage tests"]["as frequent as promised"].toFixed(2)}) and do not follow each other (Christoffersen test, p = ${range["2010 to 2020"]["coverage tests"].independent.toFixed(2)}) in 2010 to 2020.</p>
-    <p>The penalty counts width and misses, so lower is better. Heft has the lowest.</p>
-    <p>During the session the range follows the price and narrows. In ${during.sessions} sessions of 2026 it held:</p>
-    ${byHour(during)}
-    <p>The direction is nothing special: right ${percent(direction["2026"].right)} of the time, while expecting the overnight move to last was right ${percent(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p>
-    <p>Trading on it does not pay. A simulated trader who followed the direction from 2008 to 2020 lost ${Math.abs(trades["Heft's direction"]["return a year"])}% a year after costs, while simply holding earned ${trades["Buy and hold"]["return a year"]}%.</p>
-    <p>${written()} The overnight move is already in the price at the opening, so this is no way to make money.</p>
-    <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}</details>`;
+    <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}<p>Misses are as frequent as promised (Kupiec test, p = ${range["2010 to 2020"]["coverage tests"]["as frequent as promised"].toFixed(2)}) and do not follow each other (Christoffersen test, p = ${range["2010 to 2020"]["coverage tests"].independent.toFixed(2)}).</p></details>
+    <details><summary>During the session</summary>${byHour(during)}<p>${during.sessions} sessions of 2026.</p></details>
+    <details><summary>Direction and trading</summary><p>The direction was right ${percent(direction["2026"].right)} of the time. Expecting the overnight move to last was right ${percent(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p><p>A simulated trader who followed the direction from 2008 to 2020 lost ${Math.abs(trades["Heft's direction"]["return a year"])}% a year after costs. Holding earned ${trades["Buy and hold"]["return a year"]}%.</p></details>
+    <details><summary>How it was tested</summary><p>The penalty counts width and misses, so lower is better.</p><p>${written()}</p></details>`;
 }
 
 /** Ask for data. When there is no answer, say so and try again until the answer is no longer needed. */

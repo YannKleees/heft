@@ -29,27 +29,46 @@ const paper = (() => {
     return title;
   }
 
-  /** Print one story. The first on a page is larger and shows what the price did. */
+  /** Print one story. A large one shows what the price did, and the chart leads to that moment in the main chart. */
   function article(story, first, fresh) {
     const box = make("article", "", first ? "first" : ""),
+      by = make("p", "", "by"),
       sounds = story.tone > 0.1 ? "good" : story.tone < -0.1 ? "bad" : "neutral";
-    box.append(make("p", `${fresh ? "New. " : ""}${publisher(story)}, ${moment(story.time)}`, "by"), headline(story));
-    if (first) box.insertAdjacentHTML("beforeend", trace(data.price, +new Date(story.time)));
-    box.append(
-      make("p", `Sounds ${sounds}.${story.move === null ? "" : ` Price ${signed(story.move)} half an hour later.`}`),
-    );
-    const read = press(make("a", `Read at ${publisher(story)}`, "read"));
-    Object.assign(read, { href: story.url, target: "_blank", rel: "noopener noreferrer", draggable: false });
-    const show = press(make("button", "Show in chart"));
+    by.append(make("span", `${fresh ? "New. " : ""}${publisher(story)}, ${moment(story.time)}`));
+    if (story.move !== null) by.append(make("b", signed(story.move)));
+    by.title = `Sounds ${sounds}.${story.move === null ? "" : ` The price moved ${signed(story.move)} in the half hour after it.`}`;
+    box.append(by, headline(story));
+    const lines = first && trace(data.price, +new Date(story.time));
+    if (!lines) return box;
+    const show = press(make("button"));
+    Object.assign(show, { innerHTML: lines, title: "Show in the main chart", ariaLabel: "Show in the main chart" });
     show.onclick = () => {
       picked = story;
       location.hash = "";
       paint();
     };
-    const row = make("p", "", "links");
-    row.append(read, ...(first ? [show] : []));
-    box.append(row);
+    box.append(show);
     return box;
+  }
+
+  /** Print the title of the paper, the date and what the price did. */
+  function masthead() {
+    const top = make("div", "", "masthead"),
+      line = make("p", "", "dateline");
+    top.innerHTML = `<header><img src="logo.svg" alt="" width="40" height="40"><b>The Morning Heft</b></header>`;
+    line.append(make("span", date(data.day)), make("span", data.name));
+    top.append(line, make("h2", $("verdict").textContent));
+    top.insertAdjacentHTML("beforeend", trace(data.price, null, wide ? 26 : 18));
+    return top;
+  }
+
+  /** Print the paper for a phone: one long page to scroll. */
+  function scroll(stories, late, weight) {
+    const page = make("div", "", "page long");
+    page.append(masthead(), ...stories.map((story, i) => article(story, i % 4 === 0, late.includes(story))));
+    if (!stories.length) page.append(make("p", `No headlines about ${data.name} since the last close.`));
+    page.append(back(weight));
+    return page;
   }
 
   /** Print the front page: the title, the price and what is inside. */
@@ -61,13 +80,8 @@ const paper = (() => {
       line.append(headline(story));
       list.append(line);
     });
-    page.innerHTML = `<header><img src="logo.svg" alt="" width="40" height="40"><b>The Morning Heft</b></header>`;
-    const line = make("p", "", "dateline"),
-      move = data.tick?.[1] ?? data.result ?? data.gap;
-    line.append(make("span", date(data.day)), make("span", `${data.name} edition`), make("span", price(data, move)));
-    page.append(line, make("h2", $("verdict").textContent));
-    page.insertAdjacentHTML("beforeend", trace(data.price, null, 26));
-    page.append(make("p", stories.length ? "Inside" : `No headlines about ${data.name} since the last close.`), list);
+    page.append(masthead(), list);
+    if (!stories.length) page.append(make("p", `No headlines about ${data.name} since the last close.`));
     return page;
   }
 
@@ -99,7 +113,7 @@ const paper = (() => {
     page.append(
       make(
         "p",
-        "A language model judges how a headline sounds. The small chart shows the price around the story: black before it, pink after it. Every headline opens the original article.",
+        "The number beside a story is the price move in the half hour after it. The small chart is black before the story and pink after it.",
       ),
     );
     page.insertAdjacentHTML("beforeend", `<img src="logo.svg" alt="" width="72" height="72">`);
@@ -107,7 +121,7 @@ const paper = (() => {
   }
 
   /** Fill pages with stories: a large one on top, smaller ones in columns below until the page is full. */
-  function fill(stories, late, host, count) {
+  function fill(stories, late, host) {
     const sheets = [];
     let columns = [];
     for (const story of stories) {
@@ -119,7 +133,7 @@ const paper = (() => {
       if (fits) continue;
       const sheet = make("div", "", "sheet"),
         body = make("div", "", "body");
-      columns = Array.from({ length: count }, () => make("div"));
+      columns = [make("div"), make("div")];
       box.remove();
       body.append(...columns);
       sheet.append(article(story, true, late.includes(story)), body);
@@ -132,12 +146,8 @@ const paper = (() => {
   /** Move the closed paper to the middle and say which page is open. */
   function settle(at = book.getCurrentPageIndex()) {
     const last = at >= pages - 1;
-    $("book").style.setProperty("--shift", !wide ? "0" : at === 0 ? "-25%" : last ? "25%" : "0");
-    const spread = wide && at > 0 && !last;
-    say(
-      "page",
-      at === 0 ? "Front page" : last ? "Back page" : `${spread ? `${at + 1} and ${at + 2}` : at + 1} of ${pages}`,
-    );
+    $("book").style.setProperty("--shift", at === 0 ? "-25%" : last ? "25%" : "0");
+    say("page", `${at === 0 || last ? at + 1 : `${at + 1}, ${at + 2}`} of ${pages}`);
     $("turn-back").disabled = at === 0;
     $("turn").disabled = last;
   }
@@ -148,38 +158,48 @@ const paper = (() => {
     clearTimeout(opening);
     if (book.getState() !== "read") return;
     const at = book.getCurrentPageIndex(),
-      next = at + by * (wide && at + by > 0 ? 2 : 1);
+      next = at + by * (at + by > 0 ? 2 : 1);
     if ((by < 0 && at === 0) || (by > 0 && at >= pages - 1)) return;
     if (CALM.matches) {
       by > 0 ? book.turnToNextPage() : book.turnToPrevPage();
       return settle();
     }
-    if (wide) settle(Math.max(0, by > 0 && at === 0 ? 1 : next));
+    settle(Math.max(0, by > 0 && at === 0 ? 1 : next));
     by > 0 ? book.flipNext() : book.flipPrev();
   }
 
   /** Print the paper when its stories are new, and let it land and open the first time. */
   async function print(stories, late, weight) {
     const room = $("book"),
-      key = `${data.asset} ${data.day} ${room.clientWidth} ${room.clientHeight} ${stories.map(one => one.url).join()}`;
-    if (key === printed || (book && book.getState() !== "read")) return;
+      large = room.clientWidth >= 720 && room.clientHeight >= 420,
+      key = `${data.asset} ${data.day} ${room.clientWidth} ${large ? room.clientHeight : ""} ${stories.map(one => one.url).join()}`;
+    if (key === printed || (book && book.getState() !== "read") || !room.clientWidth) return;
     const me = ++issue,
-      again = printed.startsWith(`${data.asset} ${data.day} `) ? book?.getCurrentPageIndex() : 0;
+      same = printed.startsWith(`${data.asset} ${data.day} `),
+      again = same ? book?.getCurrentPageIndex() : 0;
     printed = key;
     clearTimeout(opening);
     const patience = new Promise(done => setTimeout(done, 1500));
     await Promise.race([document.fonts.load("600 20px Newsreader").catch(() => {}), patience]);
     if (me !== issue || !room.clientWidth) return;
 
-    wide = room.clientWidth >= 720;
+    wide = large;
+    room.className = wide ? "" : `scrolls ${same ? "" : "opens"}`;
+    if (!wide) {
+      const at = same ? room.scrollTop : 0;
+      book = null;
+      room.replaceChildren(scroll(stories, late, weight));
+      room.scrollTop = at;
+      return;
+    }
     const height = Math.min(720, room.clientHeight - 24),
-      width = Math.floor(Math.min(wide ? room.clientWidth / 2 - 24 : room.clientWidth - 24, height * 0.82));
+      width = Math.floor(Math.min(room.clientWidth / 2 - 24, height * 0.82));
     room.style.setProperty("--w", `${width}px`);
     room.style.setProperty("--h", `${height}px`);
     book = null;
     const host = make("div", "", "page print");
     room.replaceChildren(host);
-    const inner = fill(stories, late, host, wide ? 2 : 1);
+    const inner = fill(stories, late, host);
     if (inner.length % 2 || !inner.length) inner.push(lists());
     if (inner.length % 2) inner.unshift(blank());
     const all = [front(stories), ...inner, back(weight)].map(sheet => {
@@ -200,7 +220,7 @@ const paper = (() => {
       height,
       size: "fixed",
       showCover: true,
-      usePortrait: true,
+      usePortrait: false,
       maxShadowOpacity: 0.3,
       flippingTime: TURN,
       startPage: Math.min(again || 0, pages - 1),
@@ -208,7 +228,7 @@ const paper = (() => {
     book.on("flip", () => settle());
     book.loadFromHTML(all);
     settle();
-    if (!again && wide && !CALM.matches) opening = setTimeout(() => turn(1), 1300);
+    if (!again && !CALM.matches) opening = setTimeout(() => turn(1), 1300);
   }
 
   /** Print the page for a paper without stories. */
