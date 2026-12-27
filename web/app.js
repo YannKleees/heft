@@ -315,7 +315,7 @@ function drawNews() {
     data.asset === "NDX"
       ? `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.`
       : data.stories.length
-        ? `${data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`} about ${data.name}. Heft gives ${data.stories.length === 1 ? "it" : "them"} no weight: on ${past.stocks.news["stock days with news"].toLocaleString("en")} company days, news from the day before improved nothing.`
+        ? `${data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`} about ${data.name}. Heft gives ${data.stories.length === 1 ? "it" : "them"} no weight: on ${past.stocks.news.tested.toLocaleString("en")} company days, news from the day before improved nothing.`
         : `No headlines about ${data.name} since the last close.`;
   $("shift").textContent =
     `${weight}${events.length ? ` US data today: ${events.join(", ")}.` : ""}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`;

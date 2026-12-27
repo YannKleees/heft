@@ -22,7 +22,7 @@ Your stock fell 3% overnight. Is that a lot for this stock, and what can still h
 2. **The lead over simple rules is small.** The best one uses recent swings and the overnight move, and Heft's penalty is only about 0.3% lower. The volatility index and one range for every day are clearly worse.
 3. **After a very large night the range still held 81%,** because Heft widens it.
 4. **The direction is a coin flip.** After a large overnight fall, stocks fell further on 48% of days.
-5. **News explains, it does not predict.** On 12,119 stock days with news, headlines improved nothing. Heft still shows them, with the price move after each story.
+5. **News explains, it does not predict.** On 11,186 tested stock days with news, headlines improved nothing. Heft still shows them, with the price move after each story.
 6. **It does not make money.** In a simulation, trading the index on Heft lost to simply holding.
 
 ## Run it
