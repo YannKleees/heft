@@ -14,7 +14,7 @@ Heft is made for private investors and students. It puts that routine on one scr
 
 1. **The range works.** Heft's "8 of 10" range held 81% of closes in 2026. The usual range from the volatility index is half as wide again and held 94%, so it says too little. Heft also beats a range built from recent price swings, by a small margin.
 2. **The direction is nothing special.** Heft is no better than expecting the overnight move to last.
-3. **News explains, it does not predict.** Once the overnight price is known, headlines add nothing we could measure. Heft still shows them, with the price move before and after each story.
+3. **News explains, it does not predict.** Once the overnight price is known, headlines add nothing we could measure. Heft still shows them, with the price move after each story.
 
 ## Run it
 
@@ -42,11 +42,11 @@ We read day reports of traders and strategists, published morning notes and brok
 
 | Step | Example | On the screen |
 | --- | --- | --- |
-| What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, other markets |
-| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | News table, scheduled US data in the title |
+| What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, Markets drawer |
+| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | News drawer with scheduled US data |
 | How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink blocks |
-| What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Black card |
-| Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Track record |
+| What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | The sentence above the chart |
+| Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Track record drawer |
 
 ## How it works
 
@@ -57,10 +57,11 @@ We read day reports of traders and strategists, published morning notes and brok
 
 | Design choice | Reason |
 | --- | --- |
-| Blocks instead of a line | People judge chances better from things they can count ([Kay et al. 2016](https://vis.mit.edu/classes/6.859/readings/pdfs/Kay-WhenishIsMyBus.pdf), [Fernandes et al. 2018](https://idl.uw.edu/papers/uncertainty-bus)). The 50 blocks at the end are 50 equally likely closes. |
+| Blocks instead of a line | People judge chances better from things they can count ([Kay et al. 2016](https://vis.mit.edu/classes/6.859/readings/pdfs/Kay-WhenishIsMyBus.pdf), [Fernandes et al. 2018](https://idl.uw.edu/papers/uncertainty-bus)). Pink holds 8 of 10 possible prices, the blocks at the end are 50 equally likely closes. |
+| One chart, everything else in drawers | The first screen answers one question. Two reviewers who did not know the project tested it. |
 | Range first, direction second | The range can be tested and holds. The direction only repeats the night. |
 | News gets a small weight | It was learned from the data, and even that weight is not certain to differ from zero. |
-| Price before and after each story | Prices often move before the headline. Neither number proves that the story was the cause. |
+| Price after each story | It shows whether the market reacted. It does not prove that the story was the cause. |
 
 ## Results
 
@@ -130,7 +131,7 @@ Heft is an experiment, not investment advice.
 | [FNSPID](https://huggingface.co/datasets/Zihan1004/FNSPID) by Dong, Fan and Peng | Headlines and QQQ prices until 2020, `data/past.csv` is derived from it | CC BY-NC 4.0 |
 | [DistilRoBERTa financial news](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) by Manuel Romero, [converted](https://huggingface.co/Xenova/distilroberta-finetuned-financial-news-sentiment-analysis) by Xenova | Tone | Apache 2.0 |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish | Merging stories | MIT |
-| [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu, [Geist Mono](https://github.com/vercel/geist-font) by Vercel | Fonts | OFL 1.1 |
+| [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu | Font | OFL 1.1 |
 
 Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshot, no headlines are stored in this repository.
 

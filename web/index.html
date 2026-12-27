@@ -10,40 +10,42 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header>
-    <p class="brand">Heft</p>
-    <div><h1 id="title">Nasdaq 100 forecast</h1><p id="when" role="status">Loading prices and news</p></div>
-    <nav aria-label="Session"><button id="back" aria-label="Session before">‹</button><button id="next" aria-label="Session after">›</button><button id="live">Next session</button></nav>
-  </header>
-
-  <section id="cards" aria-label="Key numbers" aria-live="polite">
-    <article class="card dark"><h2>Likely close</h2><p class="value" id="range"></p><p class="foot">8 of 10 closes should land here</p></article>
-    <article class="card"><h2>Chance of a rise</h2><p class="value" id="chance"></p><i id="meter"></i><p class="foot" id="baseline"></p></article>
-    <article class="card"><h2>Moved overnight</h2><p class="value" id="gap"></p><p class="foot" id="usual"></p></article>
-    <article class="card"><h2>Closes inside the range</h2><p class="value" id="hits"></p><button class="foot link" id="more"></button></article>
-  </section>
-
-  <main class="card">
-    <h2 class="strip">Nasdaq 100 <span id="legend"><i class="p1"></i><i class="p2"></i><i class="p3"></i><b>more likely</b><span class="wide">Right edge: 50 possible closes, </span><i class="p3"></i><b>higher</b><i style="background: var(--fall)"></i><b>lower</b></span></h2>
+  <main>
     <div id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></div>
+    <div id="answer">
+      <nav aria-label="Session"><button id="back" aria-label="Session before">‹</button><span id="day"></span><button id="next" aria-label="Session after">›</button><button id="live">Next session</button></nav>
+      <h1><span id="lead"></span> <b id="range"></b></h1>
+      <p id="when" role="status">Loading prices and news</p>
+    </div>
   </main>
 
-  <section class="card" id="past">
-    <h2 class="strip">Track record <span><i class="in"></i>inside <i class="out"></i>outside</span></h2>
-    <svg id="record" role="group" aria-label="Past sessions"></svg>
-  </section>
+  <aside>
+    <a href="#" aria-label="Hide details">×</a>
+    <section id="news" tabindex="-1" aria-labelledby="h-news">
+      <h2 id="h-news">News</h2>
+      <p id="shift"></p>
+      <ul id="stories"></ul>
+      <button id="more"></button>
+    </section>
+    <section id="record" tabindex="-1" aria-labelledby="h-record">
+      <h2 id="h-record">Track record</h2>
+      <p id="hits"></p>
+      <ul id="sessions"></ul>
+    </section>
+    <section id="markets" tabindex="-1" aria-labelledby="h-markets">
+      <h2 id="h-markets">Markets</h2>
+      <p id="night"></p>
+      <ul id="others"></ul>
+    </section>
+    <section id="proof" tabindex="-1" aria-labelledby="h-proof">
+      <h2 id="h-proof">How good is it</h2>
+      <div id="tests"></div>
+    </section>
+  </aside>
 
-  <section class="card" id="news">
-    <h2 class="strip">Overnight news <span id="count"></span></h2>
-    <div class="scroll" tabindex="0" role="region" aria-label="Overnight news"><table><thead><tr><th>Time</th><th>Headline</th><th>Sounds</th><th>30 min before</th><th>after</th></tr></thead><tbody id="stories"></tbody></table></div>
-  </section>
-
-  <section class="card" id="others">
-    <h2 class="strip">Other markets <span>since last close</span></h2>
-    <ul id="markets"></ul>
-  </section>
-
-  <p id="note">An experiment, not investment advice. Times are shown in your time zone.</p>
-  <dialog id="proof"><h2>How good is it?</h2><div id="tests"></div><button class="solid" id="close">Close</button></dialog>
+  <footer>
+    <nav aria-label="Details"><a href="#news">News</a><a href="#record">Track record</a><a href="#markets">Markets</a><a href="#proof">How good is it</a></nav>
+    <p>An experiment, not investment advice</p>
+  </footer>
 </body>
 </html>

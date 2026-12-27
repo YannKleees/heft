@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let past = null, data = null, grid = null, picked = null, asked = 0;
+let past = null, data = null, grid = null, picked = null, asked = 0, listed = null, wanted = null, shown = null, all = false;
 
 const make = (tag, text = "", name = "") => Object.assign(document.createElement(tag), { textContent: text, className: name });
 const signed = (move, digits = 2) => `${+move.toFixed(digits) === 0 ? "" : move < 0 ? "\u2212" : "+"}${Math.abs(move).toFixed(digits)}%`;
@@ -14,54 +14,79 @@ function until(time) {
   return hours >= 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-/** Fill a small field of 50 blocks. */
-const field = (host, count) => host.replaceChildren(...Array.from({ length: 50 }, (_, i) => make("b", "", i < count ? "on" : "")));
+const inside = row => row.edges[0] <= row.change && row.change <= row.edges[4];
+const paint = (fresh = false) => { grid = drawChart($("chart"), data, picked, fresh); };
 
 /** Redraw everything for the session on screen. */
 function draw(fresh = false) {
-  const done = data.result !== null, size = Math.abs(data.gap) / data.usual, way = data.gap > 0 ? "higher" : "lower";
-  $("title").textContent = `Nasdaq 100 forecast, ${date(data.day)}`;
-  const night = size < 0.15 ? "A quiet night" : `${size < 0.6 ? "Slightly" : "Much"} ${way} overnight`;
-  const state = done ? `Closed ${Math.abs(data.result)}% ${data.result < 0 ? "lower" : "higher"}` : new Date(data.opening) > new Date() ? `Opens in ${until(data.opening)}` : new Date(data.closing) > new Date() ? `Closes in ${until(data.closing)}` : "Waiting for the official close";
-  const plan = !data.events ? "" : data.events.length ? `. US data at ${clock(data.events[0].time)}: ${data.events[0].title.replace(/ [mqy]\/[mqy]$/, "")}` : ". No major US data";
-  $("when").textContent = `${night}. ${state}${plan}${data.written ? `. Written down at ${clock(data.written)}` : ""}`;
-  $("range").textContent = `${level(data.edges[0])} to ${level(data.edges[4])}`;
-  $("chance").textContent = `${Math.round(100 * data.chance)}%`;
-  field($("meter"), data.closes.filter(move => move > 0).length);
-  $("baseline").textContent = "Mostly repeats the overnight move";
-  $("gap").textContent = signed(data.gap);
-  $("usual").textContent = `A usual day moves \u00b1${data.usual.toFixed(1)}%`;
-  const inside = past.sessions.filter(row => row.edges[0] <= row.change && row.change <= row.edges[4]).length, test = past.tests.range["2026"];
-  $("hits").textContent = `${Math.round(100 * test.Heft.inside[0])}% of ${test.sessions}`;
-  $("more").textContent = `Last ${past.sessions.length}: ${inside}. How good is it?`;
-  grid = drawChart($("chart"), data, picked, fresh);
+  const done = data.result !== null, row = { edges: data.edges, change: data.result };
+  $("day").textContent = date(data.day);
+  $("lead").textContent = `Heft ${done ? "expected" : "expects"} the Nasdaq 100 to close between`;
+  $("range").textContent = `${level(data.edges[0])} and ${level(data.edges[4])}`;
+  $("when").textContent = done ? `It closed at ${level(data.result)}, ${inside(row) ? "inside" : "outside"} the range`
+    : `Likely in 8 of 10 cases. The chance of a rise is ${Math.round(100 * data.chance)}%${new Date(data.closing) > new Date() ? "" : ". Waiting for the official close"}`;
+  $("back").disabled = data.day === past.sessions[0]?.day;
+  $("next").disabled = $("live").disabled = data.day === past.coming;
+  $("night").textContent = `The Nasdaq 100 moved ${signed(data.gap)} overnight. A usual day moves \u00b1${data.usual.toFixed(1)}%. The others since the last close:`;
+  paint(fresh);
   drawNews();
-  $("markets").replaceChildren(...Object.entries(data.others).map(([name, values]) => {
-    const row = make("li", name); row.insertAdjacentHTML("beforeend", spark(values)); row.append(make("b", signed(values.at(-1)))); return row;
+  $("others").replaceChildren(...Object.entries(data.others).map(([name, values]) => {
+    const line = make("li", name); line.insertAdjacentHTML("beforeend", spark(values)); line.append(make("b", signed(values.at(-1)))); return line;
   }));
-  drawRecord($("record"), past.sessions, data.day, load);
-  const all = [...past.sessions.map(row => row.day), past.coming], here = all.indexOf(data.day);
-  $("back").disabled = here < 1;
-  $("next").disabled = $("live").disabled = here === all.length - 1;
-  $("back").onclick = () => load(all[here - 1]);
-  $("next").onclick = () => load(all[here + 1]);
+  drawRecord();
 }
 
-/** List the stories of the night. Pointing at one marks its time in the chart. */
+/** List the stories of the night, first the five that matter most. Pointing at one marks its time in the chart. */
 function drawNews() {
-  $("count").textContent = `${data.stories.length} stories, they shift the forecast by ${signed(data.shift)}`;
-  $("stories").replaceChildren(...data.stories.map(story => {
-    const row = make("tr"), title = make("td"), link = make("a", story.title);
+  const count = data.stories.length, events = (data.events || []).map(one => `${one.title.replace(/ [mqy]\/[mqy]$/, "")} at ${clock(one.time)}`);
+  $("shift").textContent = `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.${events.length ? ` US data today: ${events.join(", ")}.` : ""}`;
+  $("more").textContent = `Show all ${count}`;
+  $("more").hidden = all || count < 6;
+  const stories = all ? data.stories : data.stories.slice(0, 5), text = JSON.stringify(stories);
+  if (text === shown) return;
+  shown = text;
+  $("stories").replaceChildren(...stories.map(story => {
+    const line = make("li"), link = make("a", story.title);
     if (/^https?:/.test(story.url)) Object.assign(link, { href: story.url, target: "_blank", rel: "noopener noreferrer" });
-    title.append(link, make("span", `  ${story.source}${story.told > 1 ? `, told ${story.told} times` : ""}`));
-    const sound = make("td"), tone = story.tone > 0.1 ? "up" : story.tone < -0.1 ? "down" : "";
-    sound.append(make("span", tone === "up" ? "good" : tone === "down" ? "bad" : "neutral", tone));
-    row.append(make("td", moment(story.time)), title, sound, make("td", signed(story.before)), make("td", story.move === null ? "" : signed(story.move)));
-    const mark = on => () => { picked = on ? story : null; grid = drawChart($("chart"), data, picked, false); };
-    row.onmouseenter = link.onfocus = mark(true);
-    row.onmouseleave = link.onblur = mark(false);
-    return row;
+    line.append(link, make("span", `${story.source}, ${moment(story.time)}`), make("span", `Sounds ${story.tone > 0.1 ? "good" : story.tone < -0.1 ? "bad" : "neutral"}${story.move === null ? "" : `, price ${signed(story.move)} half an hour later`}`));
+    const mark = on => () => { picked = on ? story : null; paint(); };
+    line.onmouseenter = link.onfocus = mark(true);
+    line.onmouseleave = link.onblur = mark(false);
+    return line;
   }));
+}
+
+/** List the past sessions, the latest first. The one on screen is marked. */
+function drawRecord() {
+  const hits = past.sessions.filter(inside).length;
+  $("hits").textContent = `${hits} of the last ${past.sessions.length} closes landed inside, ${Math.round(100 * hits / past.sessions.length)}%. The target is 80%. The block is the real close, hollow when it missed.${past.sessions.some(row => row.live) ? " A dot marks forecasts written down before the opening." : ""}`;
+  if (listed !== past.coming) {
+    const most = Math.max(...past.sessions.flatMap(row => [...row.edges, row.change].map(Math.abs)));
+    $("sessions").replaceChildren(...past.sessions.map(row => {
+      const line = make("li"), button = make("button", new Date(`${row.day}T12:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }));
+      button.insertAdjacentHTML("beforeend", bar(row, most));
+      button.append(make("b", signed(row.change)));
+      button.ariaLabel = `${date(row.day)}: closed ${signed(row.change)}, ${inside(row) ? "inside" : "outside"} the range${row.live ? ", written down in advance" : ""}`;
+      button.dataset.day = row.day;
+      if (row.live) button.className = "live";
+      button.onclick = () => load(row.day);
+      line.append(button);
+      return line;
+    }).reverse());
+    listed = past.coming;
+  }
+  document.querySelectorAll("#sessions button").forEach(one => {
+    one.ariaCurrent = one.dataset.day === data.day;
+    if (one.dataset.day === data.day) one.scrollIntoView({ block: "nearest" });
+  });
+}
+
+/** The address says which drawer is open, CSS shows it. */
+function mark() {
+  const words = [...document.querySelectorAll("footer a")], before = words.find(one => one.ariaExpanded === "true");
+  words.forEach(one => { one.ariaExpanded = one.hash === location.hash; });
+  if (!document.querySelector("section:target")) before?.focus();
+  if (data) drawRecord();
 }
 
 /** Read the chart under the pointer. */
@@ -69,9 +94,9 @@ $("plot").onpointermove = event => {
   if (!grid) return;
   const x = event.clientX - $("plot").getBoundingClientRect().left, column = Math.floor(x / grid.cell);
   if (column < 0 || column >= grid.columns) return $("plot").onpointerleave();
-  const time = grid.time(column), ahead = column >= grid.night, reach = 0.6 * (grid.time(grid.night - 1) - grid.time(0)) / grid.night;
+  const y = event.clientY - $("plot").getBoundingClientRect().top, time = grid.time(column), ahead = column >= grid.night, reach = 0.6 * (grid.time(grid.night - 1) - grid.time(0)) / grid.night;
   const real = time <= grid.known.at(-1)[0] ? between(grid.known.map(one => one[0]), grid.known.map(one => one[1]), time) : null;
-  const near = data.stories.filter(story => Math.abs(new Date(story.time) - time) <= reach), event2 = (data.events || []).find(one => Math.abs(new Date(one.time) - time) <= reach);
+  const near = data.stories.filter(story => Math.abs(new Date(story.time) - time) <= reach), plan = (data.events || []).find(one => Math.abs(new Date(one.time) - time) <= reach);
   const box = $("tip");
   box.replaceChildren(document.createTextNode(moment(time)));
   if (real !== null) box.append(make("b", `${level(real)}  ${signed(real)}`));
@@ -80,60 +105,81 @@ $("plot").onpointermove = event => {
     const edge = part => level(data.gap + data.shift * place / (data.spreads.length - 1) + spread * between(data.levels, data.shape, part));
     box.append(make("div", `8 of 10: ${edge(0.1)} to ${edge(0.9)}`));
   }
-  if (event2) box.append(make("div", event2.title));
+  if (plan) box.append(make("div", plan.title));
   if (near.length) box.append(make("div", near[0].title + (near.length > 1 ? ` and ${near.length - 1} more` : "")));
   box.hidden = $("cross").hidden = false;
+  $("cross").style.top = `${grid.lid(x)}px`;
   $("cross").style.left = `${(column + 0.5) * grid.cell - 2}px`;
   box.style.left = `${x > $("plot").clientWidth / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
+  box.style.top = `${Math.min(y + 16, $("plot").clientHeight - box.offsetHeight - 8)}px`;
 };
 $("plot").onpointerleave = () => { $("tip").hidden = $("cross").hidden = true; };
 
-/** Fill the window with the long tests. */
+/** Explain the long tests and the chart. */
 function drawProof() {
-  const { range, direction } = past.tests, old = range["2010 to 2020"], now = range["2026"], share = one => `${(100 * one[0]).toFixed(0)}%`;
-  const row = (label, name) => `<tr><td>${label}</td><td>${share(old[name].inside)}</td><td>${old[name].penalty[0].toFixed(2)}</td><td>${share(now[name].inside)}</td><td>${now[name].penalty[0].toFixed(2)}</td></tr>`;
+  const { range, direction } = past.tests, share = one => `${(100 * one[0]).toFixed(0)}%`, names = { "Heft": "Heft", "volatility index as it is": "Volatility index", "same range every day": "Same range daily", "recent price swings": "Recent swings" };
+  const table = scores => `<table><tr><th>${scores.sessions.toLocaleString("en")} sessions</th><th>inside</th><th>penalty</th></tr>${Object.entries(names).map(([name, label]) => `<tr><td>${label}</td><td>${share(scores[name].inside)}</td><td>${scores[name].penalty[0].toFixed(2)}</td></tr>`).join("")}</table>`;
   const live = past.sessions.filter(row => row.live).length;
-  $("tests").innerHTML = `<p>The range is what Heft does well. It should hold 80% of closes. The penalty adds the width and every miss, so lower is better.</p>
-    <table><tr><th></th><th>2010 to 2020</th><th>penalty</th><th>2026</th><th>penalty</th></tr>
-      ${row("Heft", "Heft")}${row("Volatility index as it is", "volatility index as it is")}${row("Same range every day", "same range every day")}${row("Recent price swings", "recent price swings")}</table>
-    <p>These are ${old.sessions.toLocaleString("en")} and ${now.sessions} sessions. The last ${past.sessions.length} were harder: ${past.sessions.filter(row => row.edges[0] <= row.change && row.change <= row.edges[4]).length} closes landed inside.</p>
-    <p>The direction is nothing special. Heft was right ${share(direction["2026"].right)} of the time in 2026. Simply expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve that in a measurable way.</p>
-    <p>${live ? `${live} of the forecasts on this page were written down before the opening. The others are` : "All past forecasts on this page are"} replays from what was known at 9:00 in New York. This is no way to make money: the overnight move is already in the price at the opening.</p>`;
+  $("tests").innerHTML = `<p>In 2026, ${share(range["2026"].Heft.inside)} of closes landed inside the range. The target is 80%.</p>
+    ${table(range["2026"])}
+    <p>The penalty counts width and misses, so lower is better. Heft has the lowest.</p>
+    <p>The direction is nothing special: right ${share(direction["2026"].right)} of the time, while expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve that.</p>
+    <p>${live ? `${live} forecasts were written down before the opening, the others are` : "All past forecasts are"} replays from what was known at 9:00 in New York. The overnight move is already in the price at the opening, so this is no way to make money.</p>
+    <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}</details>
+    <details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. The column at the right edge shows 50 possible closes, dark above the last close and light below it. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
 }
 
-/** Ask the server. When it does not answer, say so and try again. */
-async function ask(address) {
-  for (;;) {
+/** Ask the server. When it does not answer, say so and try again until the answer is no longer needed. */
+async function ask(address, needed = () => true) {
+  while (needed()) {
     try {
       const reply = await fetch(address);
       if (reply.ok) return await reply.json();
     } catch { /* no connection, same as a bad answer */ }
-    $("when").textContent = "The data did not load. Trying again in 10 seconds";
+    if (needed()) $("when").textContent = "The data did not load. Trying again in 10 seconds";
     await new Promise(done => setTimeout(done, 10000));
   }
 }
 
 /** Open one session. */
 async function load(day) {
-  const me = ++asked, answer = await ask(`/api/session?day=${day}`);
+  const me = ++asked;
+  wanted = day;
+  const answer = await ask(`/api/session?day=${day}`, () => me === asked);
   if (me !== asked) return;
-  const same = data?.day === day;
+  const same = data?.day === day, stepping = $("answer").contains(document.activeElement);
   data = answer;
-  if (!same) picked = null;
+  if (!same) { picked = null; all = false; }
   draw(!same);
+  if (stepping && document.activeElement.disabled !== false) $("back").focus();
 }
 
+/** Go some sessions back or ahead, also when the last one is still loading. */
+function step(by) {
+  const days = [...past.sessions.map(one => one.day), past.coming], day = days[days.indexOf(wanted) + by];
+  if (day) load(day);
+}
+
+$("back").onclick = () => step(-1);
+$("next").onclick = () => step(1);
 $("live").onclick = () => load(past.coming);
-$("more").onclick = () => { drawProof(); $("proof").showModal(); };
-$("close").onclick = () => $("proof").close();
-new ResizeObserver(() => data && draw()).observe($("plot"));
+$("more").onclick = () => { all = true; drawNews(); $("stories").children[5].querySelector("a").focus(); };
+document.querySelectorAll("footer a").forEach(one => { one.onclick = () => { if (one.hash === location.hash) { location.hash = ""; return false; } }; });
+document.onkeydown = event => { if (event.key === "Escape" && location.hash) location.hash = ""; };
+window.onhashchange = mark;
+mark();
+new ResizeObserver(() => data && paint()).observe($("plot"));
 
 (async () => {
   past = await ask("/api/record");
+  drawProof();
   await load(past.coming);
   setInterval(async () => {
-    if (document.hidden || data.day !== past.coming) return;
-    past = await ask("/api/record");
+    const following = () => !document.hidden && wanted === past.coming;
+    if (!following()) return;
+    const latest = await ask("/api/record", following);
+    if (!latest || !following()) return;
+    past = latest;
     load(past.coming);
   }, 60000);
 })();
