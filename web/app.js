@@ -101,6 +101,13 @@ function money(value, digits = amount < 100 ? 2 : 0) {
   );
 }
 
+/** Say what a move in percent means for the amount. */
+function gain(move) {
+  const value = (amount * move) / 100,
+    text = money(value);
+  return /[1-9]/.test(text) ? (value < 0 ? "\u2212" : "+") + text : text;
+}
+
 /** Say whether the move is normal and what the range means in money. */
 function drawAnswer(seen) {
   const done = seen.result !== null,
@@ -129,11 +136,7 @@ function drawAnswer(seen) {
           : `None of the last ${sizes.length} ${unit} moved this much.`,
   );
   const range = over && !travel ? grid.first : view;
-  const [low, high] = [range.low, range.high].map(edge => {
-    const value = (amount * edge) / 100,
-      text = money(value);
-    return /[1-9]/.test(text) ? (value < 0 ? "\u2212" : "+") + text : text;
-  });
+  const [low, high] = [gain(range.low), gain(range.high)];
   say("lead", done ? "" : "With ");
   say(
     "worth",
@@ -164,7 +167,7 @@ $("amount").oninput = () => {
   if (data) paint();
 };
 $("amount").onblur = () => {
-  $("amount").value = amount;
+  $("amount").value = amount.toLocaleString("en");
   $("amount").ariaInvalid = false;
   fit();
 };
@@ -575,6 +578,7 @@ async function load(asset, day) {
   // Headlines that arrive from now on are marked as new until the news were opened.
   if (data.day === past.coming) opened ??= newest();
   draw(!same);
+  if (!same) writeAddress();
   if (stepping && document.activeElement.disabled !== false) $("back").focus();
 }
 
@@ -591,13 +595,16 @@ function change(asset) {
   if (playing) stop();
   memory.set("asset", asset);
   load(asset);
-  writeAddress();
 }
 
-/** Keep the stock in the address, so that it can be shared. */
+/** Keep the stock and a past day in the address, so that they can be shared. */
 function writeAddress() {
   try {
-    history.replaceState(null, "", `?stock=${wanted.asset}${location.hash}`);
+    history.replaceState(
+      null,
+      "",
+      `?stock=${data.asset}${data.day === past.coming ? "" : `&day=${data.day}`}${location.hash}`,
+    );
   } catch {
     // Some embedded pages may not change their address.
   }
@@ -607,6 +614,13 @@ $("back").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("replay").onclick = replay;
 $("live").onclick = () => load(wanted.asset);
+/** Write the newest moves into the list of stocks, just before it opens. */
+$("asset").onpointerdown = $("asset").onfocus = () => {
+  for (const option of $("asset").options) {
+    const move = live?.moves[names[option.value]];
+    option.text = names[option.value] + (move === undefined ? "" : `  ${signed(move, 1)}`);
+  }
+};
 $("asset").onchange = () => change($("asset").value);
 $("more").onclick = () => {
   all = true;
@@ -623,11 +637,14 @@ document.querySelectorAll("footer a").forEach(one => {
 });
 document.onkeydown = event => {
   if (event.key === "Escape" && location.hash) location.hash = "";
+  if (!data || event.altKey || event.ctrlKey || event.metaKey || /INPUT|SELECT/.test(event.target.tagName)) return;
+  if (event.key === "ArrowLeft") step(-1);
+  if (event.key === "ArrowRight") step(1);
 };
 window.onhashchange = () => {
   mark();
   // The address before may name another stock.
-  if (wanted && location.search) writeAddress();
+  if (data && location.search) writeAddress();
 };
 window.onresize = () => {
   tall = 0;
@@ -641,11 +658,14 @@ new ResizeObserver(() => data && paint()).observe($("plot"));
   amount = readAmount(memory.get("amount") ?? "") ?? amount;
   $("sign").textContent = CURRENCY;
   $("amount").onblur();
-  const linked = new URLSearchParams(location.search).get("stock")?.toUpperCase(),
+  const link = new URLSearchParams(location.search),
+    linked = link.get("stock")?.toUpperCase(),
+    day = link.get("day"),
     first = [linked, memory.get("asset"), "NVDA"].find(asset => Object.hasOwn(names, asset ?? ""));
   $("asset").value = first ?? Object.keys(names)[0];
   listen();
   await load($("asset").value);
+  if (past.sessions.some(one => one.day === day)) load(data.asset, day);
   setInterval(() => {
     if (!document.hidden && !busy && wanted.asset === data.asset && wanted.day === past.coming) load(data.asset);
   }, 60000);

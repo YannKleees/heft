@@ -130,9 +130,10 @@ function drawNumbers(m, data, view, right) {
   const rise = Math.round(100 * view.chance),
     big = m.small ? 24 : 40,
     note = 18,
-    number = done ? note : big;
+    number = done ? note : big,
+    worth = move => (done || m.height < 320 ? [] : [gain(move)]);
   const marks = [
-    { move: view.high, text: value(view.high), size: number, over: ["Likely close"] },
+    { move: view.high, text: value(view.high), size: number, over: ["Likely close"], under: worth(view.high) },
     {
       move: 0,
       text: value(0),
@@ -144,6 +145,7 @@ function drawNumbers(m, data, view, right) {
       move: view.low,
       text: value(view.low),
       size: number,
+      over: worth(view.low),
       under: m.small ? ["8 of 10 land", "in between"] : ["8 of 10 land in between"],
     },
     ...(done
@@ -250,6 +252,13 @@ function drawChart(svg, data, view, picked, fresh) {
     split = m.night * cell - 1,
     open = m.column(+new Date(data.opening)) * cell - 1,
     right = m.width - m.label + (m.small ? 12 : 24);
+  // The corner below the start of the forecast is free as long as the session has not begun.
+  const hint =
+    done || view.time > m.at || m.height < 320 || open - split < 90
+      ? []
+      : m.small
+        ? ["more likely", "Darker is"]
+        : ["Darker is more likely"];
   const found = findPlace(m, edge),
     spot = picked ? m.column(+new Date(picked.time)) * cell + side / 2 : null,
     last = m.known.at(-1),
@@ -261,6 +270,7 @@ function drawChart(svg, data, view, picked, fresh) {
     <line x1="0" x2="${right - 12}" y1="${zero}" y2="${zero}" class="zero"/>
     ${line(split, "made")}${open - split > 12 ? line(open, "open") : ""}
     ${words(split - 8, first + 9, fixed ? "Forecast made" : `Now ${price(data, data.gap)}`, 'text-anchor="end"')}
+    ${hint.map((text, i) => words(split + 8, end - 6 - 18 * i, text)).join("")}
     ${open + 68 < right || !m.small ? words(open + 8, first + 9, "Opening") : ""}
     ${data.tick ? `<circle cx="${m.column(last[0]) * cell + side / 2}" cy="${top(m.row(last[1])) + side / 2}" r="${side}" class="now"/>` : ""}
     ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${side + 6}" height="${side + 6}" rx="3" class="result"/>` : ""}
