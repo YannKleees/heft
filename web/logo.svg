@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34" role="img" aria-label="Heft">
-  <g fill="#161616"><rect y="14" width="6" height="6" rx="1.5"/><rect x="7" y="14" width="6" height="6" rx="1.5"/></g>
-  <g fill="#cf4a9c"><rect x="14" y="14" width="6" height="6" rx="1.5"/><rect x="21" y="14" width="6" height="6" rx="1.5"/><rect x="28" y="14" width="6" height="6" rx="1.5"/></g>
-  <g fill="#ee96cb"><rect x="21" y="7" width="6" height="6" rx="1.5"/><rect x="21" y="21" width="6" height="6" rx="1.5"/><rect x="28" y="7" width="6" height="6" rx="1.5"/><rect x="28" y="21" width="6" height="6" rx="1.5"/></g>
-  <g fill="#f7c8e2"><rect x="28" width="6" height="6" rx="1.5"/><rect x="28" y="28" width="6" height="6" rx="1.5"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <clipPath id="stem"><rect x="22" width="10" height="32" rx="2.5"/></clipPath>
+  <path d="M0 2.5A2.5 2.5 0 0 1 2.5 0h5A2.5 2.5 0 0 1 10 2.5V12h12v8H10v9.5A2.5 2.5 0 0 1 7.5 32h-5A2.5 2.5 0 0 1 0 29.5z" fill="#161616"/>
+  <g clip-path="url(#stem)">
+    <path d="M22 0h10v32H22z" fill="#f7c8e2"/>
+    <path d="M22 6h10v20H22z" fill="#ee96cb"/>
+    <path d="M22 12h10v8H22z" fill="#cf4a9c"/>
+  </g>
 </svg>

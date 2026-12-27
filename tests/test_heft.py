@@ -1,6 +1,7 @@
 """Checks of the rules that the forecast and the web page rely on."""
 
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -9,10 +10,14 @@ import pytest
 import evaluate
 from heft import forecast, market, news, prices
 from heft.desk import Desk
+from heft.sessions import Sessions
 from heft.tone import words
 
 LEVELS = np.linspace(0.01, 0.99, 99)
-RULE = {"news": 0.3, "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01], "levels": list(LEVELS), "shape": list(LEVELS * 4 - 2)}
+RULE = {
+    "news": 0.3, "hours": [0.04] * 9 + [1 / 7] * 7 + [0.04] * 8 + [0.01],
+    "levels": list(LEVELS), "shape": list(LEVELS * 4 - 2),
+}
 
 
 def utc(text):
@@ -50,7 +55,8 @@ def test_price_lookup_never_sees_the_future():
 
 
 @pytest.mark.parametrize(("title", "up", "down"), [
-    ("Stocks rise as oil falls", 1, 1), ("China stocks erase rally", 0, 1), ("Dow pares losses", 1, 0), ("Apple holds an event", 0, 0),
+    ("Stocks rise as oil falls", 1, 1), ("China stocks erase rally", 0, 1),
+    ("Dow pares losses", 1, 0), ("Apple holds an event", 0, 0),
 ])
 def test_words(title, up, down):
     assert [len(found) for found in words(title)] == [up, down]
@@ -102,3 +108,56 @@ def test_simple_ranges_follow_the_price_before_the_opening():
     df = pd.DataFrame({"gap": 1.0, "rest": np.linspace(-1, 1, 20), "day": 1.0, "swings": 2.0}, days)
     for one in evaluate.simple(df, df).values():
         assert ((one["low"] + one["high"]) / 2).to_numpy() == pytest.approx(1.0)
+
+
+@pytest.fixture
+def sessions(tmp_path):
+    """Sessions with made-up prices and no news, ready to forecast 28 December 2026."""
+    times = pd.date_range("2026-12-10", "2026-12-28 21:00", freq="15min", tz="UTC")
+    days = market.sessions("2026-11-02", "2026-12-24")
+    headlines = pd.DataFrame({"time": times[:0], "source": "", "title": "", "url": "", "story": 0, "tone": 0.0})
+    sources = SimpleNamespace(
+        line=pd.Series(np.linspace(100, 110, len(times)), times), others={}, agenda=[], news=headlines,
+        close=pd.Series(np.linspace(25000, 26000, len(days)), days), fear=pd.Series(20.0, days),
+    )
+    desk = SimpleNamespace(night=lambda news, day: news)
+    return Sessions(sources, desk, RULE, tmp_path / "replays.json", tmp_path / "live.json")
+
+
+def test_forecast_is_written_once_and_only_before_the_opening(sessions):
+    day = pd.Timestamp("2026-12-28")
+    for clock, written in (("13:59", False), ("14:01", True), ("14:20", False), ("14:31", False)):
+        sessions.now = lambda clock=clock: utc(f"2026-12-28 {clock}")
+        assert sessions.write_down(day) is written
+    assert json.loads(sessions.live.read_text())["2026-12-28"]["written"] == "2026-12-28T14:01:00Z"
+
+
+def test_late_forecast_is_not_written(sessions):
+    sessions.now = lambda: utc("2026-12-28 14:30")
+    assert not sessions.write_down(pd.Timestamp("2026-12-28"))
+
+
+def test_forecast_ignores_prices_after_nine(sessions):
+    day = pd.Timestamp("2026-12-28")
+    sessions.now = lambda: utc("2026-12-28 20:00")
+    before = sessions.judge(day, sessions.seen(day))
+    sessions.sources.line[utc("2026-12-28 14:01"):] = 500
+    assert sessions.judge(day, sessions.seen(day)) == before
+
+
+def test_missing_official_close_is_filled_with_the_contract(sessions):
+    day = pd.Timestamp("2026-12-28")
+    assert sessions.close_before(day) == 26000
+    sessions.sources.close = sessions.sources.close[:"2026-12-23"]
+    known, line = sessions.sources.close.iloc[-1], sessions.sources.line
+    moved = prices.at(line, utc("2026-12-24 18:00")) / prices.at(line, utc("2026-12-23 21:00"))
+    assert sessions.close_before(day) == pytest.approx(known * moved, abs=0.01)
+
+
+def test_page_gets_everything_it_draws(sessions):
+    sessions.now = lambda: utc("2026-12-27 12:00")
+    shown = sessions.show(sessions.days()[-1])
+    assert shown["day"] == "2026-12-28"
+    assert shown["result"] is None
+    assert len(shown["closes"]) == 50
+    assert shown["price"][0] == ["2026-12-24T18:00:00Z", 0.0]

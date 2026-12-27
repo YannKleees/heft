@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 
 import pandas as pd
 
-from heft import web
+from heft import download
 
 CACHE = Path(__file__).parent.parent / ".cache"
 ARCHIVE = (
@@ -61,7 +61,7 @@ def archive():
     if not path.exists() or time.time() - path.stat().st_mtime > 12 * 3600:
         CACHE.mkdir(exist_ok=True)
         try:
-            path.write_bytes(web.read(ARCHIVE, 120))
+            path.write_bytes(download.read(ARCHIVE, 120))
         except OSError:
             if not path.exists():
                 raise
@@ -76,7 +76,7 @@ def live(since):
     :return: tidy DataFrame
     """
     try:
-        items = json.loads(web.read(LIVE.format(",".join(TOPICS), f"{since:%Y-%m-%dT%H:%M:%SZ}"), tries=2))["items"]
+        items = json.loads(download.read(LIVE.format(",".join(TOPICS), f"{since:%Y-%m-%dT%H:%M:%SZ}"), tries=2))["items"]
     except (OSError, ValueError, KeyError):
         items = []  # the feeds still deliver the newest headlines
     columns = ["published_utc", "source", "category", "title", "url"]

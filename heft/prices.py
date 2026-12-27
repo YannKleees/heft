@@ -6,7 +6,7 @@ import urllib.request
 
 import pandas as pd
 
-from heft import web
+from heft import download
 
 HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
@@ -25,7 +25,7 @@ def candles(coin, interval, start):
     ask = {"coin": coin, "interval": interval, "startTime": int(start.timestamp() * 1000), "endTime": 2**42}
     body = json.dumps({"type": "candleSnapshot", "req": ask}).encode()
     req = urllib.request.Request(HYPERLIQUID, body, {"Content-Type": "application/json"})
-    found = json.loads(web.read(req))
+    found = json.loads(download.read(req))
     ends = pd.to_datetime([row["T"] + 1 for row in found], unit="ms", utc=True)
     return pd.Series([float(row["c"]) for row in found], ends, name=coin)
 
@@ -37,7 +37,7 @@ def official(name):
     :param name: FRED series
     :return: Series by date
     """
-    df = pd.read_csv(io.BytesIO(web.read(FRED + name)), index_col=0, parse_dates=True)
+    df = pd.read_csv(io.BytesIO(download.read(FRED + name)), index_col=0, parse_dates=True)
     return df[name].dropna()
 
 
@@ -50,3 +50,27 @@ def at(series, time):
     :return: value
     """
     return float(series[:time].iloc[-1])
+
+
+def move(series, start, end):
+    """
+    Measure how far a price moved between two moments.
+
+    :param series: Series by time
+    :param start: first moment
+    :param end: last moment
+    :return: change in percent
+    """
+    return 100 * (at(series, end) / at(series, start) - 1)
+
+
+def path(series, start, end):
+    """
+    List how a price moved since a moment.
+
+    :param series: Series by time
+    :param start: first moment, where the change is 0
+    :param end: last moment
+    :return: list of pairs of time and change in percent
+    """
+    return [(start, 0.0)] + [(when, move(series, start, when)) for when in series[start:end].index if when > start]

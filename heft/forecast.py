@@ -21,8 +21,8 @@ def hour(times):
     :return: array of class numbers
     """
     local = times.tz_convert(ZONE)
-    weekend = (local.dayofweek == 5) | ((local.dayofweek == 4) & (local.hour >= 17)) | (
-        (local.dayofweek == 6) & (local.hour < 18))
+    weekend = (local.day_of_week == 5) | ((local.day_of_week == 4) & (local.hour >= 17)) | (
+        (local.day_of_week == 6) & (local.hour < 18))
     return np.where(weekend, 24, local.hour)
 
 
@@ -74,6 +74,18 @@ def edges(middle, spread, rule):
     :return: array of moves in percent
     """
     return middle + spread * np.interp(LEVELS, rule["levels"], rule["shape"])
+
+
+def closes(middle, spread, rule):
+    """
+    Draw 50 equally likely closes.
+
+    :param middle: expected move in percent
+    :param spread: usual size of the remaining move in percent
+    :param rule: learned rule
+    :return: array of moves in percent, lowest first
+    """
+    return middle + spread * np.interp((np.arange(50) + 0.5) / 50, rule["levels"], rule["shape"])
 
 
 def load():

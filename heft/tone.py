@@ -16,9 +16,9 @@ DOWN = re.compile(
     r"\b(?:falls?|fell|drops?|slides?|slips?|sinks?|tumbles?|plunges?|lower|slumps?|weighs?|losses|selloff"
     r"|sell-off|declines?|retreats?)\b", re.IGNORECASE,
 )
-
-
-ENDED = re.compile(r"\b(?:eras|par|trim|snap|halt|end|wip)\w*(?: out)?(?: \w+)? (?:gains?|rally|losses|slide|slump)\b", re.IGNORECASE)
+ENDED = re.compile(  # "erase rally" is bad news, "pare losses" is good news
+    r"\b(?:eras|par|trim|snap|halt|end|wip)\w*(?: out)?(?: \w+)? (?:gains?|rally|losses|slide|slump)\b", re.IGNORECASE,
+)
 
 
 def words(title):

@@ -33,10 +33,20 @@ Open http://localhost:8000. The first start downloads about 120 MB of models and
 python -m pytest               # tests
 python daily.py --test         # prints the forecast for the next session
 python evaluate.py             # learns and tests again from the saved sessions and FRED, seconds
-python evaluate.py --rebuild   # reads all raw sources again, about 8 minutes and 580 MB
+python rebuild.py              # makes the saved sessions from all raw sources, about 8 minutes and 580 MB
 ```
 
 [`data`](data) holds one row per session and no headlines, because the price source deletes old prices. Without it nobody could repeat the 2026 test later.
+
+| File | What it does |
+| --- | --- |
+| `heft/news.py`, `prices.py`, `agenda.py` | Read one kind of source each |
+| `heft/sources.py` | Keeps all sources fresh |
+| `heft/tone.py`, `stories.py`, `desk.py` | Judge headlines and group them into stories |
+| `heft/market.py`, `forecast.py` | Trading calendar and the arithmetic of the forecast |
+| `heft/sessions.py` | Makes, stores and checks the forecasts |
+| `app.py`, `daily.py` | Start the dashboard, write down the forecast of the day |
+| `evaluate.py`, `rebuild.py` | Learn and test, make the data for it |
 
 ## From the real routine to the screen
 
@@ -83,7 +93,7 @@ These are 2,619 and 140 sessions, 8 June to 24 December 2026. The last row scale
 | Against | 2010 to 2020 | 2026 |
 | --- | --- | --- |
 | Volatility index as it is | 0.39 [0.32, 0.44] | 0.59 [0.21, 0.92] |
-| Same range every day | 0.44 [0.38, 0.50] | 0.28 [0.04, 0.56] |
+| Same range every day | 0.44 [0.38, 0.50] | 0.28 [0.03, 0.56] |
 | Recent price swings | 0.08 [0.04, 0.12] | 0.26 [0.04, 0.48] |
 
 FRED publishes the volatility index of a day only on the next morning after 9:00. Test and live forecast therefore both use the value of the day before.
@@ -92,7 +102,7 @@ FRED publishes the volatility index of a day only on the next morning after 9:00
 
 | Right | 2010 to 2020 | 2026 |
 | --- | --- | --- |
-| Heft | 69.2% [67.4, 70.9] | 74.3% [67.1, 81.4] |
+| Heft | 69.1% [67.4, 70.8] | 74.3% [67.1, 81.4] |
 | Same as the overnight move | 69.3% | 76.4% |
 | Always up | 55.6% | 50.0% |
 
@@ -100,8 +110,8 @@ FRED publishes the volatility index of a day only on the next morning after 9:00
 
 | | Sessions with news | Change |
 | --- | --- | --- |
-| 2010 to 2020 | 371 | -0.0002 [-0.0021, 0.0017] |
-| 10 November to 24 December 2026 | 32 | -0.0018 [-0.0062, 0.0024] |
+| 2010 to 2020 | 371 | -0.0002 [-0.0020, 0.0015] |
+| 10 November to 24 December 2026 | 32 | -0.0018 [-0.0061, 0.0024] |
 
 The news sample is thin: only 371 of the 2,619 older sessions have three or more stories, and hardly any after 2016. For the older years the opening price of the fund QQQ stands in for the price at 9:00. All numbers are in [`figures/results.json`](figures/results.json).
 

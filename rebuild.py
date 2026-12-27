@@ -1,0 +1,146 @@
+"""Make the saved sessions in ``data`` from the raw sources. Takes about 8 minutes and downloads 580 MB."""
+
+import io
+import json
+import re
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+import pandas as pd
+from remotezip import RemoteZip
+
+from evaluate import HOURS, PAST, RECENT, usual
+from heft import forecast, market, news, prices
+from heft.desk import Desk
+from heft.sessions import SEASON
+
+FNSPID = "https://huggingface.co/datasets/Zihan1004/FNSPID/resolve/main/"
+HISTORY = FNSPID + "Stock_news/All_external.csv"
+SIZE, PARTS, CHUNK = 5_731_397_037, 72, 8_000_000
+ROW = re.compile(r'\n(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?: UTC)?,("(?:[^"]|"")*"|[^,\n]*),')
+
+
+def part(number):
+    """
+    Download one slice of the news history and read the times and headlines in it.
+
+    :param number: slice number
+    :return: list of time and title pairs
+    """
+    start = SIZE * number // PARTS
+    req = urllib.request.Request(HISTORY, headers={"Range": f"bytes={start}-{start + CHUNK}"})
+    with urllib.request.urlopen(req, timeout=120) as res:
+        text = res.read().decode("utf8", "ignore")
+    return [(when, title.strip('"').replace('""', '"')) for when, title in ROW.findall(text)]
+
+
+def history():
+    """
+    Load a sample of market headlines from 2007 to 2020.
+
+    The file calls its times UTC, but "Wall St opens" appears at 9:34, so they are
+    New York times. Headlines without a clock time are dropped.
+
+    :return: DataFrame with the columns time, source, title and url, oldest first
+    """
+    path = news.CACHE / "history.parquet"
+    if not path.exists():
+        news.CACHE.mkdir(exist_ok=True)
+        with ThreadPoolExecutor(3) as pool:
+            found = [row for rows in pool.map(part, range(PARTS)) for row in rows]
+        df = pd.DataFrame(found, columns=["time", "title"]).drop_duplicates("title")
+        df = df[df["title"].str.contains(news.MARKET, case=False) & df["title"].str.len().between(20, 200)]
+        df["time"] = pd.to_datetime(df["time"])
+        df = df[(df["time"] > "2007") & (df["time"] != df["time"].dt.normalize())]
+        df["time"] = df["time"].dt.tz_localize(market.ZONE, ambiguous=True, nonexistent="shift_forward")
+        df.assign(source="", url="", time=df["time"].dt.tz_convert("UTC")).sort_values("time").to_parquet(path)
+    return pd.read_parquet(path)
+
+
+def fund():
+    """
+    Load daily opening and closing prices of QQQ, the fund that follows the Nasdaq 100.
+
+    The opening stands in for the price before the session, which nobody recorded for free back then.
+
+    :return: DataFrame by date with gap, the move until the opening, and rest, the move after it, in percent
+    """
+    path = news.CACHE / "fund.csv"
+    if not path.exists():
+        with RemoteZip(FNSPID + "Stock_price/full_history.zip") as files:
+            path.write_bytes(files.read("full_history/QQQ.csv"))
+    df = pd.read_csv(io.BytesIO(path.read_bytes()), index_col="date", parse_dates=True).sort_index()
+    return pd.DataFrame({
+        "gap": 100 * (df["open"] / df["close"].shift() - 1), "rest": 100 * (df["close"] / df["open"] - 1),
+        "change": 100 * (df["close"] / df["close"].shift() - 1),
+    }).dropna()
+
+
+def tones(desk, headlines, days):
+    """
+    Give every session the mean tone of its overnight stories.
+
+    :param desk: the news desk
+    :param headlines: DataFrame of headlines
+    :param days: session dates
+    :return: DataFrame by date with tone, 0 when there are too few stories, and stories
+    """
+    rows = []
+    for day in days:
+        each = desk.night(headlines, day).groupby("story")["tone"].mean()
+        rows.append((each.mean() if len(each) >= forecast.FEWEST else 0.0, len(each)))
+    return pd.DataFrame(rows, columns=["tone", "stories"], index=days)
+
+
+def overnight(hourly, fear):
+    """
+    Measure how much the price moves in each hour, compared with a usual session.
+
+    :param hourly: hourly price of the Nasdaq contract
+    :param fear: VXN by date
+    :return: list of squared moves, one per class of forecast.hour, where 9:00 to 16:00 adds up to 1
+    """
+    moves = 100 * np.log(hourly / hourly.shift()).dropna()
+    days = moves.index.tz_convert(market.ZONE).tz_localize(None).normalize()
+    squared = (moves / usual(fear, days.unique()).reindex(days).to_numpy()) ** 2
+    each = squared.clip(upper=squared.quantile(0.995)).groupby(forecast.hour(moves.index - pd.Timedelta(hours=1))).mean()
+    each = each.reindex(range(25)).ffill()
+    return (each / each.loc[9:15].sum()).round(5).tolist()
+
+
+def before_opening(hourly, days):
+    """
+    Measure the move from the last close until 9:00 in New York on the contract.
+
+    :param hourly: hourly price of the contract
+    :param days: session dates
+    :return: Series in percent by date
+    """
+    return pd.Series([prices.move(hourly, *market.window(day)) for day in days], days)
+
+
+def main():
+    """
+    Read all raw sources again and save what the evaluation needs: one row per session, no headlines.
+
+    The price source drops old candles, so 2026 sessions that were saved before are kept.
+    """
+    desk, fear, close = Desk(), prices.official("VXNCLS"), prices.official("NASDAQ100")
+    past = fund()["2007":"2020-05"]
+    past.join(tones(desk, history(), past.index)).round(5).to_csv(PAST)
+    start = pd.Timestamp("2026-06-01", tz="UTC")
+    hourly = prices.candles(prices.NASDAQ, "1h", start)
+    if not HOURS.exists():
+        HOURS.write_text(json.dumps(overnight(hourly[:SEASON], fear)) + "\n")
+    first = hourly.index[0].tz_localize(None).normalize() + pd.Timedelta(days=5)
+    days = close[max(first, pd.Timestamp("2026-06-03")):].index
+    new = pd.DataFrame({"gap": before_opening(hourly, days), "change": 100 * close.pct_change().reindex(days)})
+    if RECENT.exists():
+        new = pd.read_csv(RECENT, index_col=0, parse_dates=True)[["gap", "change"]].combine_first(new)
+    new = new.join(tones(desk, news.archive(), new.index[new.index >= SEASON]))
+    new.rename_axis("date").round(5).to_csv(RECENT)
+
+
+if __name__ == "__main__":
+    main()
