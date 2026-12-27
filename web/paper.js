@@ -199,10 +199,14 @@ const paper = (() => {
     book = null;
     const host = make("div", "", "page print");
     room.replaceChildren(host);
+    const cover = front(stories);
+    host.append(cover);
+    while (cover.scrollHeight > cover.clientHeight && cover.querySelector("li"))
+      cover.querySelector("li:last-child").remove();
     const inner = fill(stories, late, host);
     if (inner.length % 2 || !inner.length) inner.push(lists());
     if (inner.length % 2) inner.unshift(blank());
-    const all = [front(stories), ...inner, back(weight)].map(sheet => {
+    const all = [cover, ...inner, back(weight)].map(sheet => {
       const page = make("div", "", "page");
       page.append(sheet);
       return page;

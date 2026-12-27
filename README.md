@@ -4,9 +4,9 @@
 
 Is this move normal for my stock? Pick one of 12 large US stocks or the Nasdaq 100 and enter an amount. Heft says whether the move is normal and where the price will probably close, also in money.
 
-On 27 December 2026 it said for Nvidia: with €500, 8 of 10 days like this end between −€16 and +€17 since the last close.
+On 27 December 2026 it said: "Nvidia is up 0.1%. That is normal. €500 becomes €485 to €517 on 8 of 10 days."
 
-**[Open the live demo](https://yannkleees-heft.static.hf.space)**, nothing to install. Press Replay to watch a finished session in ten seconds.
+**[Open the live demo](https://yannkleees-heft.static.hf.space)**, nothing to install. Press play to watch a finished session in ten seconds, for example [Nvidia on 23 November](https://yannkleees-heft.static.hf.space/?stock=NVDA&day=2026-11-23). News opens as a newspaper, and the "?" button explains every part.
 
 ![Nvidia before the session of 28 December 2026: the answer, the amount and one chart with the price and the range for the close](figures/dashboard.png)
 
@@ -79,12 +79,12 @@ These steps came up again and again in day reports of traders, morning notes and
 
 | Step | Example | On the screen |
 | --- | --- | --- |
-| What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, Markets drawer |
-| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | News drawer with scheduled US data |
+| What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, Markets |
+| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | Newspaper with every headline linked, scheduled US data on its last page |
 | How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink blocks |
 | What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Two large numbers at the edges of the pink area, and the range in money |
 | What has changed? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Range that follows the live price, first forecast as dashed lines |
-| Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Track record drawer |
+| Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Record |
 
 ## How it works
 
