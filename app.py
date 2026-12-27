@@ -18,7 +18,7 @@ from heft.desk import Desk
 
 ROOT = Path(__file__).parent
 RECORD = news.CACHE / "record.json"  # replayed forecasts, stored on the first start
-LIVE = ROOT / "data/live.json"  # forecasts written down before the opening, never changed
+LIVE = ROOT / "data/live.json"  # written by daily.py before the opening, never changed
 SEASON = pd.Timestamp("2026-11-10")  # the news archive is complete from here on
 SHARES = r"stock|shares|wall st|nasdaq|s&p|dow\b|equities"  # not oil or gas futures
 OTHERS = {
@@ -90,16 +90,10 @@ def refresh():
 
 
 def watch():
-    """Keep collecting while nobody looks, and write the forecast down once it is fixed."""
+    """Keep collecting news and prices while nobody looks."""
     while True:
         time.sleep(60)
         refresh()
-        day = days()[-1]
-        end = market.window(day)[1]
-        name, known = f"{day:%Y-%m-%d}", saved(LIVE)
-        if end <= now() < end + pd.Timedelta(minutes=30) and name not in known:
-            said, _ = judge(day)
-            LIVE.write_text(json.dumps(known | {name: said | {"written": stamp(now())}}))
 
 
 def days():
@@ -202,12 +196,12 @@ def stories(seen, line):
     """
     out = []
     for _, group in seen.groupby("story"):
-        first = group.iloc[0]
+        first, typical = group.iloc[0], group.loc[(group["tone"] - group["tone"].mean()).abs().idxmin()]
         later = first["time"] + pd.Timedelta(minutes=30)
         move = 100 * (prices.at(line, later) / prices.at(line, first["time"]) - 1) if later <= now() else None
         before = 100 * (prices.at(line, first["time"]) / prices.at(line, first["time"] - pd.Timedelta(minutes=30)) - 1)
         out.append({
-            "time": stamp(first["time"]), "title": first["title"], "source": first["source"], "url": first["url"],
+            "time": stamp(first["time"]), "title": typical["title"], "source": typical["source"], "url": typical["url"],
             "told": len(group), "tone": round(float(group["tone"].mean()), 2),
             "before": round(before, 2), "move": None if move is None else round(move, 2),
         })
