@@ -143,7 +143,7 @@ The news sample is thin: only 371 of the 2,619 older sessions have three or more
 
 **What research says.** [Lopez-Lira and Tang](https://arxiv.org/abs/2304.07619) find that large language models read the first reaction of single stocks well, but that this reaction cannot be traded and the rest fades as more people use such models. [Boudoukh et al.](https://doi.org/10.1093/rfs/hhy083) find that news explains about half of the overnight swings that are specific to a company. [Glasserman and Mamaysky](https://doi.org/10.1017/S0022109019000127) find that unusual bad news predicts how much prices swing, but not news about the market as a whole. All three fit what we see.
 
-**Tried and left out.** Ranges that widen after a miss and narrow after a hit (adaptive calibration), wider ranges on Fed days, after bad news or after large overnight moves, and sorting news by topic. None of them helped reliably on unseen sessions, so Heft stays simple. These side tests are not part of `evaluate.py`.
+**Tried and left out.** Ranges that widen after a miss and narrow after a hit (adaptive calibration), wider ranges on Fed days, after bad news or after large overnight moves, and sorting news by topic. None of them helped reliably on unseen sessions, so Heft stays simple. Gradient boosting with the same information (penalty 3.06 for 2010 to 2020) and a GARCH model (3.24) did not beat Heft (3.04) either. These side tests are not part of `evaluate.py`.
 
 ## Would it make money?
 
@@ -203,11 +203,16 @@ Heft is an experiment, not investment advice.
 | [FNSPID](https://huggingface.co/datasets/Zihan1004/FNSPID) by Dong, Fan and Peng | Headlines and QQQ prices until 2020, `data/past.csv` is derived from it | CC BY-NC 4.0 |
 | [DistilRoBERTa financial news](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) by Manuel Romero, [converted](https://huggingface.co/Xenova/distilroberta-finetuned-financial-news-sentiment-analysis) by Xenova | Tone | Apache 2.0 |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish | Merging stories | MIT |
+| [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [pandas](https://pandas.pydata.org), [NumPy](https://numpy.org), [ONNX Runtime](https://onnxruntime.ai), [Tokenizers](https://github.com/huggingface/tokenizers), [Model2Vec](https://github.com/MinishLab/model2vec) and the other packages in `requirements.txt` | Server, arithmetic and models | Open source licences of the projects |
 | [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu | Font | OFL 1.1 |
 
 Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshot, no headlines are stored in this repository.
 
 Libraries: FastAPI, uvicorn, pandas, PyArrow, NumPy, ONNX Runtime, Tokenizers, model2vec, huggingface_hub, remotezip, pytest.
+
+## Who made this
+
+Yann Klees, student of Applied Data Science at Utrecht University, for the hackathon AI in Finance 2026/27. An AI coding assistant (Claude) helped to write code, tests and texts.
 
 ## Licence
 
