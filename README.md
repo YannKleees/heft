@@ -14,7 +14,15 @@ The stocks are Nvidia, Apple, Microsoft, Amazon, Alphabet, Meta, Tesla, AMD, Int
 
 ## Problem
 
-Your stock fell 3% overnight. Is that a lot for this stock, and what can still happen today? Professionals answer this every morning. Private investors see loose headlines without a sense of scale. Heft is made for them and for students. It puts the morning routine on one screen and scores itself every day.
+Private investors have to react to sudden price moves without knowing how large a move is for that stock and how uncertain the rest of the day is. They need a tested answer in plain words and in money before they act.
+
+This is a real problem:
+
+- Private investors are net buyers of stocks that are in the news or had an extreme day ([Barber and Odean, 2008](https://doi.org/10.1093/rfs/hhm079)).
+- The stocks that Robinhood users bought most each day did 4.7% worse than expected over the next 20 days ([Barber and others, 2022](https://doi.org/10.1111/jofi.13183)).
+- Only 18% of surveyed US investors showed advanced investment knowledge, which includes understanding risk ([FINRA Foundation, 2026](https://www.finra.org/media-center/newsreleases/2026/new-research-finds-most-investors-lack-advanced-investment-knowledge)).
+
+These studies show the problem, not that Heft solves it. Heft is made for private investors and students. It explains risk, puts news in context and scores itself every day.
 
 ## What we found
 
@@ -183,6 +191,7 @@ The crises were chosen afterwards. Dividends and interest are left out. Forecast
 9. **It misreads headlines.** Irony confuses the tone, and news found by a company's name can mention it only in passing.
 10. **The track record starts as a replay** from what was known at 9:00. Forecasts written down in advance carry a dot.
 11. **It depends on free sources.** Without the news archive a first start fails.
+12. **No user test yet.** We do not know whether Heft changes how people act.
 
 **Possible harm.** Someone could take the range for a promise, or "normal" for "safe", and buy or sell because of it. The page therefore shows every miss and never names a trade.
 
