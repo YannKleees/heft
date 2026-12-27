@@ -16,6 +16,10 @@ const paper = (() => {
     return node;
   }
 
+  /** Name the publisher. The archive names a topic for some stories, then the site says more. */
+  const publisher = story =>
+    story.source === "AI Industry" ? new URL(story.url).hostname.replace(/^www\./, "") : story.source;
+
   /** Link a headline to its article. */
   function headline(story, tag = "h3") {
     const title = make(tag),
@@ -29,12 +33,12 @@ const paper = (() => {
   function article(story, first, fresh) {
     const box = make("article", "", first ? "first" : ""),
       sounds = story.tone > 0.1 ? "good" : story.tone < -0.1 ? "bad" : "neutral";
-    box.append(make("p", `${fresh ? "New. " : ""}${story.source}, ${moment(story.time)}`, "by"), headline(story));
+    box.append(make("p", `${fresh ? "New. " : ""}${publisher(story)}, ${moment(story.time)}`, "by"), headline(story));
     if (first) box.insertAdjacentHTML("beforeend", trace(data.price, +new Date(story.time)));
     box.append(
       make("p", `Sounds ${sounds}.${story.move === null ? "" : ` Price ${signed(story.move)} half an hour later.`}`),
     );
-    const read = press(make("a", `Read at ${story.source}`, "read"));
+    const read = press(make("a", `Read at ${publisher(story)}`, "read"));
     Object.assign(read, { href: story.url, target: "_blank", rel: "noopener noreferrer", draggable: false });
     const show = press(make("button", "Show in chart"));
     show.onclick = () => {
