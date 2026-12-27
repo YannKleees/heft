@@ -22,6 +22,8 @@ This is a real problem:
 - The stocks that Robinhood users bought most each day did 4.7% worse than expected over the next 20 days ([Barber and others, 2022](https://doi.org/10.1111/jofi.13183)).
 - Only 18% of surveyed US investors showed advanced investment knowledge, which includes understanding risk ([FINRA Foundation, 2026](https://www.finra.org/media-center/newsreleases/2026/new-research-finds-most-investors-lack-advanced-investment-knowledge)).
 
+![Share of nights with a move of more than 3% for 28 companies, from 0.7% for Coca-Cola to 9.3% for Tesla](figures/chart-usual.png)
+
 These studies show the problem, not that Heft solves it. Heft is made for private investors and students. It explains risk, puts news in context and scores itself every day.
 
 ## What we found
@@ -119,6 +121,14 @@ The lead is about 0.3% over the first rule and 1.3% over the second.
 
 ![Share of closes inside the range in each year from 2010 to 2023, between 77% and 83%](figures/chart-years.png)
 
+**Calm and wild days.** Sorted by what Heft expected, the real swing after the opening grew from 0.7% in the calmest tenth of stock days to 3.2% in the wildest.
+
+![Expected and real swing in ten groups of stock days](figures/chart-swings.png)
+
+**By company** the range held between 75% (Tesla) and 83% (Pfizer).
+
+![Share of closes inside the range for each of 28 companies](figures/chart-companies.png)
+
 **Large overnight moves.** Our older rule without the overnight move held only 53 to 61% of closes after very large ones (own side test). The new one held 81% [78, 84] on 853 stock days from 2010 to 2023 with an overnight move above three times a usual day. For smaller moves it held 78 to 80%.
 
 ![Share of closes inside the range by size of the overnight move](figures/chart-nights.png)
@@ -164,6 +174,8 @@ No. `trade.py` lets an agent trade the index from 2008 to 2020 without real mone
 | Size by recent swings | 12.2% | 16.8% | 0.77 | -35.9% |
 | Agent | 3.5% | 18.6% | 0.28 | -63.7% |
 | Heft's direction | -9.9% | 17.8% | -0.50 | -76.2% |
+
+![Return a year: buy and hold 13.0%, hold less on wild days 11.3%, follow Heft's direction -9.9%](figures/chart-money.png)
 
 Trading on the direction loses money even before costs (-0.4% a year). Holding less when Heft expects large swings is calmer, but the better return per risk is not certain (0.05 [-0.11, 0.25]), and a simple rule with recent swings did better.
 

@@ -9,6 +9,13 @@ from matplotlib.ticker import MultipleLocator
 FIGURES = Path(__file__).parent / "figures"
 INK, SOFT, LINE, GREY, PINK = "#161616", "#5e5c58", "#e0ded9", "#a19e98", "#a3176f"
 PAST, LIVE = "2010 to 2023", "2026"
+NAMES = {
+    "AAPL": "Apple", "AMD": "AMD", "AMZN": "Amazon", "AVGO": "Broadcom", "BA": "Boeing", "BAC": "Bank of America",
+    "CAT": "Caterpillar", "COST": "Costco", "DIS": "Disney", "FB": "Meta", "GE": "General Electric", "GOOGL": "Alphabet",
+    "GS": "Goldman Sachs", "IBM": "IBM", "INTC": "Intel", "JPM": "JPMorgan", "KO": "Coca-Cola", "LLY": "Eli Lilly",
+    "MSFT": "Microsoft", "MU": "Micron", "NFLX": "Netflix", "NVDA": "Nvidia", "ORCL": "Oracle", "PFE": "Pfizer",
+    "TSLA": "Tesla", "TSM": "TSMC", "WMT": "Walmart", "XOM": "Exxon Mobil",
+}
 
 plt.rcParams.update({
     "font.family": ["Inter", "DejaVu Sans"], "font.size": 13, "text.color": INK, "axes.labelcolor": SOFT,
@@ -137,11 +144,97 @@ def session(res):
     save(fig, "chart-session", "During the session Heft beats a range that shrinks evenly")
 
 
+def companies(res):
+    """
+    Show for each company how often it moves a lot overnight and how often the range held.
+
+    :param res: results for stocks
+    """
+    often = sorted(res[PAST]["overnight moves above 3 percent by stock"].items(), key=lambda one: one[1])
+    fig, ax = plt.subplots(figsize=(10, 7.6), layout="constrained")
+    bars = ax.barh([NAMES[stock] for stock, _ in often], [100 * part for _, part in often], color=PINK, height=0.62)
+    ax.bar_label(bars, fmt="%.1f%%", padding=6, color=INK, fontsize=12)
+    ax.set(xlim=(0, 10.5), xticks=[], xlabel="Share of nights with a move of more than 3%, 2010 to 2023")
+    ax.spines["bottom"].set_visible(False)
+    ax.margins(y=0.01)
+    save(fig, "chart-usual", "A 3% move overnight is 14 times as frequent for Tesla as for Coca-Cola")
+
+    held = sorted(res[PAST]["inside by stock"].items(), key=lambda one: one[1])
+    fig, ax = plt.subplots(figsize=(10, 7.6), layout="constrained")
+    ax.axvline(80, color=INK, lw=1)
+    ax.plot([100 * part for _, part in held], [NAMES[stock] for stock, _ in held], "o", color=PINK, ms=9)
+    ax.set(xlim=(70, 90), xlabel="Closes inside the range, 2010 to 2023. The line is the promised 80%.")
+    ax.xaxis.set_major_locator(MultipleLocator(5))
+    ax.xaxis.set_major_formatter("{x:.0f}%")
+    ax.grid(color=LINE, lw=0.8)
+    ax.set_axisbelow(True)
+    ax.margins(y=0.03)
+    save(fig, "chart-companies", "The range held between 75% and 83% for every company")
+
+
+def swings(res):
+    """
+    Compare the swing that Heft expected with the real one.
+
+    :param res: results for stocks
+    """
+    swing = res[PAST]["swing in ten groups from calm to wild"]
+    fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
+    ax.bar(range(1, 11), swing["real"], color=PINK, width=0.62, label="What happened")
+    ax.hlines(swing["expected"], [x - 0.42 for x in range(1, 11)], [x + 0.42 for x in range(1, 11)],
+              color=INK, lw=2.5, label="What Heft expected")
+    ax.set_xticks(range(1, 11), ["1\ncalmest", *range(2, 10), "10\nwildest"])
+    ax.set(ylabel="Usual swing after the opening")
+    ax.yaxis.set_major_locator(MultipleLocator(1))
+    ax.set_xlabel("All stock days in ten equal groups, sorted by what Heft expected")
+    ax.yaxis.set_major_formatter("{x:.0f}%")
+    ax.grid(axis="y", color=LINE, lw=0.8)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper left")
+    save(fig, "chart-swings", "Days that Heft expects to be wild really are wilder")
+
+
+def example(res):
+    """
+    Draw one finished session with the range from 9:00.
+
+    :param res: results for stocks
+    """
+    one = res["example"]
+    hours, moves = list(one["hours"]), list(one["hours"].values())
+    fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
+    ax.vlines(7, one["low"], one["high"], color="#ee96cb", lw=16)
+    ax.plot(hours, moves, "-o", color=INK, lw=2, ms=7, mec="white", mew=1.5)
+    for value, text in ((one["high"], "upper edge"), (one["close"], "close"), (one["low"], "lower edge")):
+        ax.annotate(f"+{value:.0f}% {text}", (7, value), (18, 0), textcoords="offset points", va="center")
+    ax.annotate(f"+{moves[0]:.0f}% at 9:00", (0, moves[0]), (0, -24), textcoords="offset points")
+    ax.set(xlim=(-0.2, 8.4), ylim=(0, 45), xlabel="Time in New York", ylabel="Move since the last close")
+    ax.yaxis.set_major_formatter("{x:.0f}%")
+    ax.grid(axis="y", color=LINE, lw=0.8)
+    save(fig, "chart-example", "Nvidia on 23 November 2026: the close landed inside the range")
+
+
+def money():
+    """Compare what trading on Heft would have earned with simply holding."""
+    trades = json.loads((FIGURES / "trades.json").read_text())["2008 to 2020"]
+    names = {"Heft's direction": "Follow Heft's direction", "Size by Heft's range": "Hold less on wild days",
+             "Buy and hold": "Buy and hold"}
+    earned = [trades[name]["return a year"] for name in names]
+    fig, ax = plt.subplots(figsize=(10, 3.4), layout="constrained")
+    bars = ax.barh(list(names.values()), earned, color=[PINK, PINK, GREY], height=0.55)
+    ax.bar_label(bars, fmt="%+.1f%%", padding=6, color=INK)
+    ax.axvline(0, color=INK, lw=1)
+    ax.set(xlim=(-14, 17), xticks=[], xlabel="Return a year in a simulation with the Nasdaq 100, 2008 to 2020")
+    ax.spines["bottom"].set_visible(False)
+    save(fig, "chart-money", "Trading on Heft earned less than simply holding")
+
+
 def main():
     """Draw all charts."""
     res = json.loads((FIGURES / "stocks.json").read_text())
-    for chart in (saved, years, nights, session):
+    for chart in (saved, years, nights, session, companies, swings, example):
         chart(res)
+    money()
 
 
 if __name__ == "__main__":

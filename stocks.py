@@ -67,7 +67,7 @@ def compare(train, test, rule):
         scores[name] = score(low * size(test) * test["part"], high * size(test) * test["part"])
     inside = pd.DataFrame({name: one[0] for name, one in scores.items()})
     penalty = pd.DataFrame({name: one[1] for name, one in scores.items()})
-    about = test[["stock", "gap", "rest"]].assign(size=np.sqrt(np.expm1(test["jump"])))
+    about = test[["stock", "gap", "rest"]].assign(size=np.sqrt(np.expm1(test["jump"])), expected=spread)
     return pd.concat({"inside": inside, "penalty": penalty, "about": about}, axis=1)
 
 
@@ -109,6 +109,13 @@ def summary(scores):
     }
     fell = about[(about["size"] > 1) & (about["gap"] < 0)]
     out["fell further after a large fall overnight"] = interval(fell["rest"] < 0, rng)
+    large = about["gap"].abs() > 3
+    out["overnight moves above 3 percent by stock"] = large.groupby(about["stock"]).mean().round(4).to_dict()
+    tenth = about.groupby(pd.qcut(about["expected"], 10, labels=range(1, 11)), observed=True)
+    out["swing in ten groups from calm to wild"] = {
+        "expected": np.sqrt(tenth["expected"].apply(lambda one: (one**2).mean())).round(3).tolist(),
+        "real": tenth["rest"].std().round(3).tolist(),
+    }
     return out
 
 
@@ -174,6 +181,25 @@ def news(past, hours):
     }
 
 
+def example(df, rule, stock="NVDA", day="2026-11-23"):
+    """
+    Show one finished session: the range written down at 9:00 and what happened.
+
+    :param df: sessions of 2026
+    :param rule: learned rule
+    :param stock: ticker
+    :param day: session date
+    :return: dict with moves since the last close in percent
+    """
+    row = df[(df["stock"] == stock) & (df.index == day)]
+    spread = forecast.usual(row[KNOWN], rule) * row["part"]
+    low, *_, high = forecast.edges(row["gap"].item(), spread.item(), rule)
+    return {
+        "stock": stock, "day": day, "low": round(low, 2), "high": round(high, 2), "close": row["change"].item(),
+        "hours": {f"{hour}:00": row[str(hour)].item() for hour in range(9, 17)},
+    }
+
+
 def main():
     """Learn the rule, test it and save both."""
     hours, fear = json.loads(COMPANY_HOURS.read_text()), prices.official("VXNCLS")
@@ -186,6 +212,7 @@ def main():
     res = {
         "2010 to 2023": summary(pd.concat(tests)), "2026": summary(compare(past, recent, rule)),
         "during the session, 2026": during(recent, rule), "news": news(past, hours),
+        "example": example(recent, rule),
         "sessions from": f"{recent.index[0]:%Y-%m-%d}", "sessions until": f"{recent.index[-1]:%Y-%m-%d}",
     }
     forecast.STOCKS.write_text(json.dumps(rule) + "\n")
