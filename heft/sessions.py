@@ -12,6 +12,7 @@ from heft.sources import OTHERS
 
 REPLAYS = news.CACHE / "record.json"  # forecasts of past sessions, calculated once
 LIVE = Path(__file__).parent.parent / "data/live.json"  # written down before the opening, never changed
+FIGURES = Path(__file__).parent.parent / "figures"
 SEASON = pd.Timestamp("2026-11-10")  # the news archive is complete from here on
 SHARES = r"stock|shares|wall st|nasdaq|s&p|dow\b|equities"  # not oil or gas futures
 
@@ -154,7 +155,7 @@ class Sessions:
         :return: list of dicts with day, chance, edges, change and live, whether it was written down in advance
         """
         with self.lock:
-            replays, live, out = saved(self.replays), saved(self.live), []
+            replays, live, out = saved(self.replays), saved(self.live) | self.sources.written, []
             for day in self.days():
                 change, name = self.result(day), f"{day:%Y-%m-%d}"
                 if change is None:
@@ -167,6 +168,18 @@ class Sessions:
                 })
             self.replays.write_text(json.dumps(replays))
         return out
+
+    def overview(self):
+        """
+        Collect what the web page shows besides a single session.
+
+        :return: dict with the finished sessions, the coming session and the long tests
+        """
+        return {
+            "sessions": self.record(), "coming": f"{self.days()[-1]:%Y-%m-%d}",
+            "tests": json.loads((FIGURES / "results.json").read_text()),
+            "trades": json.loads((FIGURES / "trades.json").read_text()),
+        }
 
     def stories(self, seen):
         """
@@ -221,7 +234,7 @@ class Sessions:
         """
         seen, name = self.seen(day), f"{day:%Y-%m-%d}"
         heard = seen if self.result(day) is not None else self.desk.night(self.sources.news, day, self.now())
-        said = (saved(self.replays) | saved(self.live)).get(name) or self.judge(day, seen)
+        said = (saved(self.replays) | saved(self.live) | self.sources.written).get(name) or self.judge(day, seen)
         start, closing = market.window(day)[0], market.closing(day)
         until = closing if self.result(day) is None else pd.Timestamp(said["at"])
         return said | {

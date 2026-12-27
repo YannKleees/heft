@@ -4,6 +4,8 @@
 
 Where will the Nasdaq 100 close today? Heft answers with an honest range instead of a promise before the market opens, and narrows it live until the close.
 
+**[Open the live demo](https://yannkleees-heft.static.hf.space)**, nothing to install. Press Replay to watch a finished session in ten seconds.
+
 ![The dashboard before the session of 28 December 2026](figures/dashboard.png)
 
 ## Problem
@@ -35,6 +37,7 @@ Open http://localhost:8000. The first start downloads about 120 MB of models and
 python -m pytest               # tests
 python daily.py --test         # prints the forecast for the next session
 python evaluate.py             # learns and tests again from the saved sessions and FRED, seconds
+python export.py               # saves the demo without a server to site
 python trade.py                # lets an agent trade the past, seconds
 python rebuild.py              # makes the saved sessions from all raw sources, about 8 minutes and 580 MB
 ```
@@ -49,6 +52,7 @@ python rebuild.py              # makes the saved sessions from all raw sources, 
 | `heft/market.py`, `forecast.py` | Trading calendar and the arithmetic of the forecast |
 | `heft/sessions.py` | Makes, stores and checks the forecasts |
 | `app.py`, `daily.py` | Start the dashboard, write down the forecast of the day |
+| `export.py`, `web/demo.js` | The demo: saved forecasts, live prices fetched by the browser |
 | `evaluate.py`, `trade.py`, `rebuild.py` | Learn and test, simulate trading, make the data for both |
 
 ## From the real routine to the screen
@@ -69,7 +73,7 @@ We read day reports of traders and strategists, published morning notes and brok
 1. **Price.** A contract on the Nasdaq 100 trades day and night on Hyperliquid. Its move since the last close is the middle of the forecast.
 2. **Range.** How far the price can move is learned from the swings of the last day, week and month and from the volatility index VXN. This is the HAR model of [Corsi (2009)](https://doi.org/10.1093/jjfinec/nbp001) with an index added. The shape of the range comes from real sessions from 2007 to 2020. How fast it widens during the night comes from hourly prices from June to 10 November 2026.
 3. **News.** Heft collects headlines from ten publisher feeds every minute and fills gaps from an archive. One language model merges copies of the same story, a second one and a word list judge the tone. The average tone shifts the forecast by a small learned weight.
-4. **Follow the day.** The page gets a new price every two seconds, also at night and on weekends. After 9:00 the range starts at the current price and only counts the hours that are left. The forecast of 9:00 stays as dashed lines and is the one that is scored. Point at any moment of a past session to see the range of that moment.
+4. **Follow the day.** The page gets a new price every two seconds, also at night and on weekends. After 9:00 the range starts at the current price and only counts the hours that are left. The forecast of 9:00 stays as dashed lines and is the one that is scored. Point at any moment of a past session to see the range of that moment, or press Replay.
 5. **Write it down.** At 9:00 in New York, 30 minutes before the opening, a [GitHub job](.github/workflows/daily.yml) stores the forecast in [`data/live.json`](data/live.json). The commit history shows when. A stored forecast is never changed, and a late one is not stored at all.
 
 | Design choice | Reason |
@@ -94,7 +98,9 @@ Every forecast uses only what was known at 9:00 in New York. For 2010 to 2020 ea
 | Same range every day | 87.9% | 3.55 | 76.4% | 4.41 |
 | Volatility index as it is | 93.4% | 3.50 | 94.3% | 4.72 |
 
-These are 2,619 and 140 sessions, 8 June to 24 December 2026. Heft uses the HAR model with the volatility index, the standard benchmark in research, so it does not claim to beat the state of the art. The scaled volatility index was our own first model. How much penalty Heft saves:
+These are 2,619 and 140 sessions, 8 June to 24 December 2026. Heft uses the HAR model with the volatility index, the standard benchmark in research, so it does not claim to beat the state of the art. The scaled volatility index was our own first model. Two standard tests find no fault with the range: misses are as frequent as promised (Kupiec, p = 0.38 for 2010 to 2020 and 1.00 for 2026) and do not follow each other (Christoffersen, p = 0.69 and 0.85). Below 0.05 it would fail.
+
+How much penalty Heft saves:
 
 | Against | 2010 to 2020 | 2026 |
 | --- | --- | --- |
@@ -137,7 +143,7 @@ The news sample is thin: only 371 of the 2,619 older sessions have three or more
 
 **What research says.** [Lopez-Lira and Tang](https://arxiv.org/abs/2304.07619) find that large language models read the first reaction of single stocks well, but that this reaction cannot be traded and the rest fades as more people use such models. [Boudoukh et al.](https://doi.org/10.1093/rfs/hhy083) find that news explains about half of the overnight swings that are specific to a company. [Glasserman and Mamaysky](https://doi.org/10.1017/S0022109019000127) find that unusual bad news predicts how much prices swing, but not news about the market as a whole. All three fit what we see.
 
-**Tried and left out.** Wider ranges on Fed days, after bad news or after large overnight moves, and sorting news by topic. None of them helped reliably on unseen sessions, so Heft stays simple. These side tests are not part of `evaluate.py`.
+**Tried and left out.** Ranges that widen after a miss and narrow after a hit (adaptive calibration), wider ranges on Fed days, after bad news or after large overnight moves, and sorting news by topic. None of them helped reliably on unseen sessions, so Heft stays simple. These side tests are not part of `evaluate.py`.
 
 ## Would it make money?
 

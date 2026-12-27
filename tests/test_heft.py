@@ -129,7 +129,7 @@ def sessions(tmp_path):
     days = market.sessions("2026-11-02", "2026-12-24")
     headlines = pd.DataFrame({"time": times[:0], "source": "", "title": "", "url": "", "story": 0, "tone": 0.0})
     sources = SimpleNamespace(
-        line=pd.Series(np.linspace(100, 110, len(times)), times), others={}, agenda=[], news=headlines,
+        line=pd.Series(np.linspace(100, 110, len(times)), times), others={}, agenda=[], written={}, news=headlines,
         close=pd.Series(np.linspace(25000, 26000, len(days)), days), fear=pd.Series(20.0, days),
         swings=pd.Series(1.0, days),
     )
@@ -241,3 +241,13 @@ def test_every_trade_costs_money():
     returns, _ = trade.simulate(mornings, pd.DataFrame({"day": 0.0, "night": 0.0}, days), cost=0.02)
     assert returns["Buy and hold"].tolist() == pytest.approx([-0.02, 0, 0])
     assert returns["Heft's direction"].tolist() == pytest.approx([-0.04] * 3)
+
+
+def test_coverage_tests_notice_bad_ranges():
+    rng = np.random.default_rng(1)
+    good = evaluate.coverage(pd.Series(rng.random(2000) < 0.8))
+    assert min(good.values()) > 0.05
+    assert evaluate.coverage(pd.Series(rng.random(2000) < 0.7))["as frequent as promised"] < 0.001
+    clustered = pd.Series(np.tile([False] * 20 + [True] * 80, 20))
+    assert evaluate.coverage(clustered)["as frequent as promised"] == 1
+    assert evaluate.coverage(clustered)["independent"] < 0.001

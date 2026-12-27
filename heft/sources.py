@@ -1,13 +1,15 @@
 """Everything Heft downloads, kept fresh in one place."""
 
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
 import pandas as pd
 
-from heft import agenda, news, prices
+from heft import agenda, download, news, prices
 
+WRITTEN = "https://raw.githubusercontent.com/YannKleees/heft/main/data/live.json"  # updated by GitHub before every opening
 OTHERS = {
     "S&P 500": "xyz:SP500", "Nvidia": "xyz:NVDA", "Apple": "xyz:AAPL", "Alphabet": "xyz:GOOGL",
     "Oil": "xyz:CL", "Gold": "xyz:GOLD",
@@ -19,7 +21,8 @@ class Sources:
     The newest prices, headlines, official values and events.
 
     After :meth:`refresh` it holds: line, the price of the Nasdaq contract, others, the prices of other markets,
-    news, close, fear, swings and agenda.
+    news, close, fear, swings,
+    agenda and written, the forecasts that were stored in advance.
     """
 
     def __init__(self):
@@ -38,6 +41,11 @@ class Sources:
             ]
             self.archive, self.agenda, self.close, self.fear, hourly = [job.result() for job in jobs]
         self.swings = prices.swings(prices.daily(hourly))
+
+        try:
+            self.written = json.loads(download.read(WRITTEN, timeout=10, tries=1))
+        except (OSError, ValueError):
+            self.written = {}  # the copy that came with the code has to do
 
     def fast(self):
         """Load prices and the newest headlines."""

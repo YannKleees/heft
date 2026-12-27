@@ -16,6 +16,16 @@ function size(data, time) {
   return between([...data.spreads.keys()], data.spreads, share * (data.spreads.length - 1));
 }
 
+/** Make the forecast start at a later moment. What is left of the swings is what was not used up until then. */
+function rebase(data, time) {
+  const end = +new Date(data.closing),
+    used = size(data, time) ** 2;
+  const spreads = data.spreads.map((_, i, all) =>
+    Math.sqrt(Math.max(0, size(data, time + ((end - time) * i) / (all.length - 1)) ** 2 - used)),
+  );
+  return { ...data, spreads, at: `${new Date(time).toISOString().slice(0, 19)}Z` };
+}
+
 /** The forecast as it was made, or narrowed by the price at a later moment. By then the news is in the price. */
 function outlook(data, time = +new Date(data.at), gap = data.gap) {
   const made = +new Date(data.at),
@@ -45,7 +55,15 @@ function measure(svg, data, view) {
     .sort((a, b) => a[0] - b[0]);
   const first = outlook(data),
     reach = (first.high - first.low) / 8;
-  const all = [0, ...known.map(one => one[1]), first.low - reach, first.high + reach, view.low, view.high];
+  const all = [
+    0,
+    ...known.map(one => one[1]),
+    first.low - reach,
+    first.high + reach,
+    view.low,
+    view.high,
+    ...(data.frame ?? []),
+  ];
   const rows = Math.floor((height - TOP - FOOT) / cell),
     low = Math.min(...all),
     step = (Math.max(...all) - low) / (rows - 1);

@@ -9,8 +9,9 @@ let past = null,
   live = null,
   heard = 0,
   travel = null,
+  playing = 0,
   view = null,
-  read = null,
+  opened = null,
   shown = null,
   all = false;
 
@@ -41,7 +42,16 @@ const inside = row => row.edges[0] <= row.change && row.change <= row.edges[4];
 function paint(fresh = false) {
   const [time, move] = travel ?? data.tick ?? [data.at, data.gap];
   view = outlook(data, +new Date(time), move);
-  grid = drawChart($("chart"), data, view, picked, fresh);
+  const seen = playing
+    ? {
+        ...data,
+        result: null,
+        price: data.price.filter(one => +new Date(one[0]) <= time),
+        tick: [time, move],
+        frame: [...data.price.map(one => one[1]), data.result],
+      }
+    : data;
+  grid = drawChart($("chart"), seen, view, picked, fresh);
 }
 
 /** Say what the price does and what comes next. */
@@ -88,25 +98,55 @@ function draw(fresh = false) {
 /** Put the newest price into the session on screen. Until 9:00 the forecast itself moves with it. */
 function follow() {
   if (data.day !== past.coming || data.result !== null || live.time > data.closing) return false;
-  if (live.time < data.nine) Object.assign(data, { at: live.time, gap: live.move });
+  if (live.time < data.nine) Object.assign(data, rebase(data, +new Date(live.time)), { gap: live.move });
   data.tick = [live.time, live.move];
   Object.entries(live.others).forEach(([name, move]) => data.others[name].splice(-1, 1, move));
   return true;
 }
 
-/** Listen to the prices that the server sends every two seconds. The browser reconnects by itself. */
+/** Follow the newest prices. */
 function listen() {
-  new EventSource("/api/live").onmessage = event => {
-    live = JSON.parse(event.data);
+  source.listen(newest => {
+    live = newest;
     heard = Date.now();
-    if (!data) return;
-    if (follow()) {
-      paint();
-      drawMarkets();
-      document.title = `${price(data, live.move)} Heft`;
-    }
+    if (!data || !follow()) return;
+    paint();
+    drawMarkets();
+    document.title = `${price(data, live.move)} Heft`;
+  });
+  setInterval(() => data && !playing && drawStatus(), 1000);
+}
+
+/** Play a finished session from the forecast to the close in ten seconds. */
+async function replay() {
+  if (playing) return stop();
+  if (data.result === null) await load(past.sessions.at(-1).day);
+  const me = (playing = performance.now()),
+    from = +new Date(data.at),
+    to = +new Date(data.closing),
+    times = data.price.map(one => +new Date(one[0])),
+    moves = data.price.map(one => one[1]);
+  $("replay").textContent = "Stop";
+  $("plot").onpointerleave();
+  const step = now => {
+    if (playing !== me) return;
+    const time = from + ((to - from) * (now - me)) / 10000;
+    if (time >= to) return stop();
+    travel = [time, between(times, moves, time)];
+    paint();
+    $("when").textContent = `${moment(time)}, ${price(data, travel[1])}`;
+    requestAnimationFrame(step);
   };
-  setInterval(() => data && drawStatus(), 1000);
+  requestAnimationFrame(step);
+}
+
+/** End the replay and show how the session closed. */
+function stop() {
+  playing = 0;
+  travel = null;
+  $("replay").textContent = "Replay";
+  paint();
+  drawStatus();
 }
 
 /** List the stories of the night, first the five that matter most. Pointing at one marks its time in the chart. */
@@ -114,10 +154,10 @@ function drawNews() {
   const count = data.stories.filter(one => one.time <= data.nine).length,
     events = data.events.map(one => `${one.title.replace(/ [mqy]\/[mqy]$/, "")} at ${clock(one.time)}`);
   $("shift").textContent =
-    `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.${events.length ? ` US data today: ${events.join(", ")}.` : ""}`;
+    `${count === 1 ? "1 story shifts" : `${count} stories shift`} the forecast by ${signed(data.shift)}.${events.length ? ` US data today: ${events.join(", ")}.` : ""}${data.exported && data.result === null ? ` Headlines until ${moment(data.exported)}.` : ""}`;
   $("more").textContent = `Show all ${data.stories.length}`;
   $("more").hidden = all || data.stories.length < 6;
-  const late = data.day === past.coming ? data.stories.filter(one => one.time > read) : [];
+  const late = data.day === past.coming ? data.stories.filter(one => one.time > opened) : [];
   $("fresh").textContent = late.length ? `${late.length} new` : "";
   const sorted = [...late, ...data.stories.filter(one => !late.includes(one))],
     stories = all ? sorted : sorted.slice(0, 5),
@@ -189,14 +229,14 @@ function mark() {
   });
   if (!document.querySelector("section:target")) before?.focus();
   if (!data) return;
-  if (before?.hash === "#news" && data.day === past.coming) read = newest();
+  if (before?.hash === "#news" && data.day === past.coming) opened = newest();
   drawNews();
   drawRecord();
 }
 
 /** Read the chart under the pointer. Where the session already has a price, show what the forecast was then. */
 $("plot").onpointermove = event => {
-  if (!grid) return;
+  if (!grid || playing) return;
   const area = $("plot").getBoundingClientRect(),
     x = event.clientX - area.left,
     y = event.clientY - area.top,
@@ -227,7 +267,7 @@ $("plot").onpointermove = event => {
 };
 $("plot").onpointerleave = () => {
   $("tip").hidden = $("cross").hidden = true;
-  if (!travel) return;
+  if (!travel || playing) return;
   travel = null;
   paint();
 };
@@ -257,6 +297,7 @@ function drawProof() {
   $("tests").innerHTML =
     `<p>In 2026, ${share(range["2026"].Heft.inside)} of closes landed inside the range. The target is 80%.</p>
     ${table(range["2026"])}
+    <p>Misses are as frequent as promised (Kupiec test, p = ${range["2010 to 2020"]["coverage tests"]["as frequent as promised"].toFixed(2)}) and do not follow each other (Christoffersen test, p = ${range["2010 to 2020"]["coverage tests"].independent.toFixed(2)}) in 2010 to 2020.</p>
     <p>The penalty counts width and misses, so lower is better. Heft has the lowest.</p>
     <p>During the session the range follows the price and narrows. In ${during.sessions} sessions of 2026 it held:</p>
     <table><tr><th>New York time</th><th>inside</th><th>penalty</th><th>if it shrank evenly</th></tr>${Object.entries(
@@ -275,17 +316,15 @@ function drawProof() {
     <details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. After 9:00 in New York the pink part starts at the current price and the dashed lines keep the first forecast. Point at any moment of a session to see the range of that moment. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
 }
 
-/** Ask the server. When it does not answer, say so and try again until the answer is no longer needed. */
-async function ask(address, needed = () => true) {
+/** Ask for data. When there is no answer, say so and try again until the answer is no longer needed. */
+async function ask(question, needed = () => true) {
   while (needed()) {
     try {
-      const reply = await fetch(address);
-      if (reply.ok) return await reply.json();
+      return await question();
     } catch {
-      /* no connection, same as a bad answer */
+      if (needed()) $("when").textContent = "The data did not load. Trying again in 10 seconds";
+      await new Promise(done => setTimeout(done, 10000));
     }
-    if (needed()) $("when").textContent = "The data did not load. Trying again in 10 seconds";
-    await new Promise(done => setTimeout(done, 10000));
   }
 }
 
@@ -296,8 +335,12 @@ const newest = () => data.stories.reduce((latest, one) => (one.time > latest ? o
 async function load(day) {
   const me = ++asked;
   wanted = day;
-  const answer = await ask(`/api/session?day=${day}`, () => me === asked);
+  const answer = await ask(
+    () => source.session(day),
+    () => me === asked,
+  );
   if (me !== asked) return;
+  if (playing) stop();
   const same = data?.day === day,
     stepping = document.activeElement.parentElement?.tagName === "HEADER";
   data = answer;
@@ -306,7 +349,7 @@ async function load(day) {
     all = false;
   }
   // Headlines that arrive from now on are marked as new until the news were opened.
-  if (data.day === past.coming) read ??= newest();
+  if (data.day === past.coming) opened ??= newest();
   draw(!same);
   if (stepping && document.activeElement.disabled !== false) $("back").focus();
 }
@@ -320,6 +363,7 @@ function step(by) {
 
 $("back").onclick = () => step(-1);
 $("next").onclick = () => step(1);
+$("replay").onclick = replay;
 $("live").onclick = () => load(past.coming);
 $("more").onclick = () => {
   all = true;
@@ -342,14 +386,14 @@ mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));
 
 (async () => {
-  past = await ask("/api/record");
+  past = await ask(source.record);
   drawProof();
   listen();
   await load(past.coming);
   setInterval(async () => {
     const following = () => !document.hidden && wanted === past.coming;
     if (!following()) return;
-    const latest = await ask("/api/record", following);
+    const latest = await ask(source.record, following);
     if (!latest || !following()) return;
     past = latest;
     load(past.coming);

@@ -4,6 +4,7 @@ It works from the saved sessions in ``data``. ``python rebuild.py`` makes them f
 """
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -142,6 +143,30 @@ def simple(train, test):
     return {name: pd.DataFrame(part + test[["gap"]].to_numpy(), test.index, ["low", "high"]) for name, part in parts.items()}
 
 
+def coverage(hits):
+    """
+    Test whether misses are as frequent as promised (Kupiec, 1995) and do not follow each other (Christoffersen, 1998).
+
+    :param hits: Series that says for every session whether the close landed inside
+    :return: dict with a p-value for each test, below 0.05 the range fails
+    """
+    missed = (~hits).to_numpy().astype(int)
+    pairs = np.array([[np.sum((missed[:-1] == a) & (missed[1:] == b)) for b in (0, 1)] for a in (0, 1)])
+
+    def fit(counts, share):
+        return counts[0] * math.log(1 - share) + counts[1] * math.log(share)
+
+    def value(gain):
+        return round(math.erfc(math.sqrt(max(gain, 0))), 3)
+
+    total, after = np.array([len(missed) - missed.sum(), missed.sum()]), pairs.sum(axis=0)
+    split = sum(fit(row, row[1] / row.sum()) for row in pairs)
+    return {
+        "as frequent as promised": value(fit(total, total[1] / total.sum()) - fit(total, 0.2)),
+        "independent": value(split - fit(after, after[1] / after.sum())),
+    }
+
+
 def ranges(df, said, others):
     """
     Compare the 8 of 10 range with simple ones.
@@ -229,11 +254,16 @@ def main():
         rose = df["change"] > 0
         return interval((use["chance"] - rose) ** 2 - (leave["chance"] - rose) ** 2, rng)
 
+    def covered(df, said):
+        return coverage((said["low"] < df["change"]) & (df["change"] < said["high"]))
+
     told = old["told"]
     res = {
         "range": {
-            "2010 to 2020": ranges(old, full, others) | {"sessions": len(old)},
-            "2026": ranges(recent, now, simple(past, recent)) | {"sessions": len(recent)},
+            "2010 to 2020": ranges(old, full, others) | {"sessions": len(old), "coverage tests": covered(old, full)},
+            "2026": ranges(recent, now, simple(past, recent)) | {
+                "sessions": len(recent), "coverage tests": covered(recent, now),
+            },
         },
         "during the session, 2026": updates(recent, during, rule) | {"sessions": len(during)},
         "direction": {"2010 to 2020": direction(old, full), "2026": direction(recent, now)},

@@ -1,4 +1,4 @@
-@font-face { font-family: Urbanist; src: url(urbanist.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: Urbanist; src: url(urbanist.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource-variable/urbanist@6.0.1/files/urbanist-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
 :root { --page: #f4f3f0; --line: #e0ded9; --ink: #161616; --soft: #5e5c58; --p1: #f7c8e2; --p2: #ee96cb; --p3: #cf4a9c; --p4: #a3176f; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden], aside:not(:has(:target)), section:not(:target) { display: none !important; }
@@ -13,7 +13,7 @@ section:focus { outline: 0; }
 header { grid-column: 1 / -1; display: flex; align-items: center; height: 64px; padding: 0 32px; }
 header button { height: 44px; min-width: 40px; font-size: 24px; }
 header b { font-size: 20px; font-weight: 600; margin: 0 24px 0 12px; }
-header #live { font-size: 15px; color: var(--p4); padding: 0 12px; }
+header :is(#live, #replay) { font-size: 15px; color: var(--p4); padding: 0 12px; }
 header:has(#day:empty) :is(button, h1), #live:disabled { display: none; }
 h1 { font-size: 20px; font-weight: 500; white-space: nowrap; }
 #when { margin-left: auto; color: var(--soft); }

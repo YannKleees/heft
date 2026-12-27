@@ -91,7 +91,11 @@
           0.1911
         ]
       },
-      "sessions": 2619
+      "sessions": 2619,
+      "coverage tests": {
+        "as frequent as promised": 0.382,
+        "independent": 0.689
+      }
     },
     "2026": {
       "Heft": {
@@ -184,7 +188,11 @@
           0.5578
         ]
       },
-      "sessions": 140
+      "sessions": 140,
+      "coverage tests": {
+        "as frequent as promised": 1.0,
+        "independent": 0.85
+      }
     }
   },
   "during the session, 2026": {
