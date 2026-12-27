@@ -77,7 +77,7 @@ def live(since):
     """
     try:
         items = json.loads(web.read(LIVE.format(",".join(TOPICS), f"{since:%Y-%m-%dT%H:%M:%SZ}"), tries=2))["items"]
-    except OSError:
+    except (OSError, ValueError, KeyError):
         items = []  # the feeds still deliver the newest headlines
     columns = ["published_utc", "source", "category", "title", "url"]
     return tidy(pd.DataFrame(items, columns=columns))

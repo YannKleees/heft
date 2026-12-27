@@ -62,10 +62,13 @@ function drawChart(svg, data, picked, fresh) {
     chances.forEach((chance, index) => { const part = chance / most; if (part > 0.12) ahead += block(column * cell, index, part > 0.85 ? "p3" : part > 0.5 ? "p2" : "p1"); });
   }
   let pile = "";
-  m.stacks.forEach((moves, index) => moves.forEach((move, i) => { pile += block(m.side + i * cell, index, move > 0 ? "p3" : "", move > 0 ? "" : 'fill="#b9b6af"'); }));
+  m.stacks.forEach((moves, index) => moves.forEach((move, i) => { pile += block(m.side + i * cell, index, move > 0 ? "p3" : "", move > 0 ? "" : 'fill="#918e87"'); }));
   const zero = top(m.row(0)) + size / 2, split = m.night * cell - 1, open = m.column(+new Date(data.opening)) * cell - 1, right = m.width - m.label + 6;
   const marks = [[data.edges[4], ""], [data.edges[0], ""], [0, ""], ...(done ? [[data.result, "strong"]] : [])].map(([move, name]) => ({ y: top(m.row(move)) + size, text: value(move), name })).sort((a, b) => a.y - b.y);
   marks.forEach((mark, i) => { if (i) mark.y = Math.max(mark.y, marks[i - 1].y + 15); });
+  // The label of the last close goes to the side of the line with fewer black blocks.
+  const near = Array.from({ length: Math.ceil(130 / cell) }, (_, column) => touched(m, column)).filter(Boolean).flat(), base = m.row(0);
+  const above = near.filter(index => index > base && index < base + 4).length <= near.filter(index => index < base && index > base - 4).length;
   const spot = picked ? m.column(+new Date(picked.time)) * cell + size / 2 : null;
   svg.innerHTML = `
     <defs><pattern id="grid" width="${cell}" height="${cell}" y="${TOP}" patternUnits="userSpaceOnUse"><rect width="${size}" height="${size}" rx="1.5" fill="#f3f2ef"/></pattern></defs>
@@ -78,6 +81,7 @@ function drawChart(svg, data, picked, fresh) {
     ${open - split > 12 ? `<line x1="${open}" x2="${open}" y1="${TOP - 6}" y2="${TOP + m.rows * cell}" stroke="#8b8984"/>` : ""}
     ${text(open + 6, 13, "Opening")}
     ${done ? `<rect x="${(m.columns - 1) * cell - 3}" y="${top(m.row(data.result)) - 3}" width="${size + 6}" height="${size + 6}" rx="3" fill="#161616" stroke="#fff" stroke-width="2"/>` : ""}
+    ${text(0, zero + (above ? -10 : 20), "Last close", 'class="halo"')}
     ${marks.map(mark => text(right, mark.y, mark.text, `class="number ${mark.name}"`)).join("")}
     ${text(0, m.height - 6, moment(data.start))}${text(m.columns * cell, m.height - 6, `Close, ${moment(data.closing)}`, 'text-anchor="end"')}`;
   svg.setAttribute("aria-label", `Nasdaq 100 since the last close at ${value(0)}. Likely close ${value(data.edges[0])} to ${value(data.edges[4])}. ${Math.round(100 * data.chance)} of 100 possible closes are higher.`);
@@ -95,17 +99,24 @@ function spark(values) {
 function drawRecord(svg, sessions, day, choose) {
   const { width, height } = svg.getBoundingClientRect(), step = width / sessions.length, thick = Math.min(8, step * 0.7);
   const most = Math.max(...sessions.flatMap(row => [...row.edges, row.change].map(Math.abs))), y = move => height / 2 - move / most * (height / 2 - 6);
+  const focused = svg.contains(document.activeElement), current = sessions.some(row => row.day === day) ? day : sessions.at(-1).day;
   svg.innerHTML = sessions.map((row, i) => {
     const middle = step * (i + 0.5), inside = row.edges[0] <= row.change && row.change <= row.edges[4];
-    const name = `${date(row.day)}: closed ${signed(row.change)}, ${inside ? "inside" : "outside"} the range`;
-    return `<g tabindex="0" role="button" data-day="${row.day}" aria-label="${name}" aria-current="${row.day === day}"><title>${name}</title>
+    const name = `${date(row.day)}: closed ${signed(row.change)}, ${inside ? "inside" : "outside"} the range${row.live ? ", written down in advance" : ""}`;
+    return `<g tabindex="${row.day === current ? 0 : -1}" role="button" data-day="${row.day}" aria-label="${name}" aria-current="${row.day === day}"><title>${name}</title>
       <rect class="hit" x="${step * i}" y="0" width="${step}" height="${height}" rx="3"/>
       <rect x="${middle - thick / 2}" y="${y(row.edges[4])}" width="${thick}" height="${y(row.edges[0]) - y(row.edges[4])}" rx="2" class="p1"/>
       <rect x="${middle - thick / 2}" y="${y(row.edges[3])}" width="${thick}" height="${y(row.edges[1]) - y(row.edges[3])}" rx="2" class="p2"/>
-      <rect x="${middle - thick / 2 - 1}" y="${y(row.change) - 2.5}" width="${thick + 2}" height="5" rx="1.5" fill="${inside ? "#161616" : "#fff"}" stroke="#161616" stroke-width="1.5"/></g>`;
+      <rect x="${middle - thick / 2 - 1}" y="${y(row.change) - 2.5}" width="${thick + 2}" height="5" rx="1.5" fill="${inside ? "#161616" : "#fff"}" stroke="#161616" stroke-width="1.5"/>
+      ${row.live ? `<circle cx="${middle}" cy="${height + 4}" r="3" class="p4"/>` : ""}</g>`;
   }).join("") + `<line x1="0" x2="${width}" y1="${height / 2}" y2="${height / 2}" stroke="#161616" stroke-dasharray="1 5" stroke-linecap="round" pointer-events="none"/>`;
   svg.querySelectorAll("g").forEach(one => {
     one.onclick = () => choose(one.dataset.day);
-    one.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(one.dataset.day); } };
+    one.onkeydown = event => {
+      const next = { ArrowLeft: one.previousElementSibling, ArrowRight: one.nextElementSibling }[event.key];
+      if (next?.dataset.day) next.focus();
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(one.dataset.day); }
+    };
   });
+  if (focused) svg.querySelector('[tabindex="0"]').focus();
 }

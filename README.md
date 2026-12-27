@@ -12,7 +12,7 @@ Heft is made for private investors and students. It puts that routine on one scr
 
 ## What we found
 
-1. **The range works.** Heft's "8 of 10" range held 81% of closes in 2026. The usual range from the volatility index is a third wider and held 95%, so it says too little.
+1. **The range works.** Heft's "8 of 10" range held 81% of closes in 2026. The usual range from the volatility index is half as wide again and held 94%, so it says too little. Heft also beats a range built from recent price swings, by a small margin.
 2. **The direction is nothing special.** Heft is no better than expecting the overnight move to last.
 3. **News explains, it does not predict.** Once the overnight price is known, headlines add nothing we could measure. Heft still shows them, with the price move before and after each story.
 
@@ -29,11 +29,12 @@ Open http://localhost:8000. The first start downloads about 120 MB of models and
 
 ```
 python -m pytest               # tests
-python evaluate.py             # learns and tests again from the saved sessions, seconds
+python daily.py --test         # prints the forecast for the next session
+python evaluate.py             # learns and tests again from the saved sessions and FRED, seconds
 python evaluate.py --rebuild   # reads all raw sources again, about 8 minutes and 580 MB
 ```
 
-`data` holds one row per session and no headlines, because the price source deletes old prices. Without it nobody could repeat the 2026 test later.
+[`data`](data) holds one row per session and no headlines, because the price source deletes old prices. Without it nobody could repeat the 2026 test later.
 
 ## From the real routine to the screen
 
@@ -52,7 +53,7 @@ We read day reports of traders and strategists, published morning notes and brok
 1. **Price.** A contract on the Nasdaq 100 trades day and night on Hyperliquid. Its move since the last close is the middle of the forecast.
 2. **Range.** The volatility index VXN says how far the market expects to move. The shape of the range comes from real sessions from 2007 to 2020. How fast it widens during the night comes from hourly prices from June to 10 November 2026.
 3. **News.** Heft collects headlines from ten publisher feeds every minute and fills gaps from an archive. One language model merges copies of the same story, a second one and a word list judge the tone. The average tone shifts the forecast by a small learned weight.
-4. **Lock.** At 9:00 in New York, 30 minutes before the opening, the forecast is fixed and written to `data/live.json` if Heft is running. It is never changed afterwards.
+4. **Write it down.** At 9:00 in New York, 30 minutes before the opening, a [GitHub job](.github/workflows/daily.yml) stores the forecast in [`data/live.json`](data/live.json). The commit history shows when. A stored forecast is never changed, and a late one is not stored at all.
 
 | Design choice | Reason |
 | --- | --- |
@@ -69,17 +70,26 @@ Every forecast uses only what was known at 9:00 in New York. For 2010 to 2020 ea
 
 | | 2010 to 2020, inside | Penalty | 2026, inside | Penalty |
 | --- | --- | --- | --- | --- |
-| **Heft** | 82.7% [81.2, 84.1] | **3.07** | 80.7% [74.3, 87.1] | **4.17** |
-| Volatility index as it is | 93.5% | 3.47 | 95.0% | 4.74 |
+| **Heft** | 82.4% [80.9, 83.9] | **3.11** | 80.7% [74.3, 87.1] | **4.13** |
+| Volatility index as it is | 93.4% | 3.50 | 94.3% | 4.72 |
 | Same range every day | 87.9% | 3.55 | 76.4% | 4.41 |
+| Recent price swings | 81.6% | 3.19 | 87.1% | 4.40 |
 
-These are 2,619 and 140 sessions, 8 June to 24 December 2026. Heft's penalty is clearly lower in the long test. In 2026 it saves 0.57 [0.20, 0.90] against the volatility index and 0.24 [0.00, 0.52] against the same range every day.
+These are 2,619 and 140 sessions, 8 June to 24 December 2026. The last row scales the average move of recent days (weights fade over 20 days) in the same way as Heft and is the hardest to beat. How much penalty Heft saves:
+
+| Against | 2010 to 2020 | 2026 |
+| --- | --- | --- |
+| Volatility index as it is | 0.39 [0.32, 0.44] | 0.59 [0.21, 0.92] |
+| Same range every day | 0.44 [0.38, 0.50] | 0.28 [0.04, 0.56] |
+| Recent price swings | 0.08 [0.04, 0.12] | 0.26 [0.04, 0.48] |
+
+FRED publishes the volatility index of a day only on the next morning after 9:00. Test and live forecast therefore both use the value of the day before.
 
 **Direction**
 
 | Right | 2010 to 2020 | 2026 |
 | --- | --- | --- |
-| Heft | 69.1% [67.3, 70.9] | 74.3% [67.1, 81.4] |
+| Heft | 69.2% [67.4, 70.9] | 74.3% [67.1, 81.4] |
 | Same as the overnight move | 69.3% | 76.4% |
 | Always up | 55.6% | 50.0% |
 
@@ -87,21 +97,21 @@ These are 2,619 and 140 sessions, 8 June to 24 December 2026. Heft's penalty is 
 
 | | Sessions with news | Change |
 | --- | --- | --- |
-| 2010 to 2020 | 371 | -0.0002 [-0.0020, 0.0017] |
-| 10 November to 24 December 2026 | 32 | -0.0016 [-0.0058, 0.0023] |
+| 2010 to 2020 | 371 | -0.0002 [-0.0021, 0.0017] |
+| 10 November to 24 December 2026 | 32 | -0.0018 [-0.0062, 0.0024] |
 
 The news sample is thin: only 371 of the 2,619 older sessions have three or more stories, and hardly any after 2016. For the older years the opening price of the fund QQQ stands in for the price at 9:00. All numbers are in [`figures/results.json`](figures/results.json).
 
 **What research says.** [Lopez-Lira and Tang](https://arxiv.org/abs/2304.07619) find that large language models read the first reaction of single stocks well, but that this reaction cannot be traded and the rest fades as more people use such models. [Boudoukh et al.](https://doi.org/10.1093/rfs/hhy083) find that news explains about half of the overnight swings that are specific to a company. [Glasserman and Mamaysky](https://doi.org/10.1017/S0022109019000127) find that unusual bad news predicts how much prices swing, but not news about the market as a whole. All three fit what we see.
 
-**Tried and left out.** A wider range on Fed days, after bad news or after large overnight moves gained less than half a percent or nothing on unseen sessions. Sorting news by topic was right 72% of the time, but no topic was reliably followed by larger moves. These side tests are not part of `evaluate.py`.
+**Tried and left out.** Wider ranges on Fed days, after bad news or after large overnight moves, a mix of volatility index and recent swings, and sorting news by topic. None of them helped reliably on unseen sessions, so Heft stays simple. These side tests are not part of `evaluate.py`.
 
 ## Limitations and risks
 
 1. **No way to make money.** The overnight move is already in the price at the opening. We did not test trading or costs.
 2. **The range can fail for weeks.** In the 32 sessions up to 24 December only 23 closes, 72%, fell inside.
 3. **Forecasts made long before 9:00 are not tested.** Neither is the exact widening during the night and on weekends.
-4. **The track record starts as a replay.** Those forecasts use only what was known at 9:00, but were calculated later. Forecasts written down in advance are marked in the data.
+4. **The track record starts as a replay.** Those forecasts use only what was known at 9:00, but were calculated later. Forecasts written down in advance, from 28 December 2026 on, carry a dot in the track record.
 5. **It misreads headlines.** Irony and mixed news confuse the tone. It does not know which story is important.
 6. **The night price comes from one young exchange.** It can drift from Nasdaq futures, above all on weekends.
 7. **It depends on free sources.** Feeds show only the latest headlines, so nights when Heft was off rely on the archive. The calendar covers the current week only. Without the archive a first start fails.

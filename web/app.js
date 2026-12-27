@@ -20,18 +20,20 @@ const field = (host, count) => host.replaceChildren(...Array.from({ length: 50 }
 /** Redraw everything for the session on screen. */
 function draw(fresh = false) {
   const done = data.result !== null, size = Math.abs(data.gap) / data.usual, way = data.gap > 0 ? "higher" : "lower";
-  $("title").textContent = size < 0.15 ? "A quiet night" : size < 0.6 ? `Slightly ${way} overnight` : `Much ${way} overnight`;
-  const state = done ? `It closed ${Math.abs(data.result)}% ${data.result < 0 ? "lower" : "higher"}` : new Date(data.opening) > new Date() ? `Opens in ${until(data.opening)}` : new Date(data.closing) > new Date() ? `Closes in ${until(data.closing)}` : "Waiting for the official close";
+  $("title").textContent = `Nasdaq 100 forecast, ${date(data.day)}`;
+  const night = size < 0.15 ? "A quiet night" : `${size < 0.6 ? "Slightly" : "Much"} ${way} overnight`;
+  const state = done ? `Closed ${Math.abs(data.result)}% ${data.result < 0 ? "lower" : "higher"}` : new Date(data.opening) > new Date() ? `Opens in ${until(data.opening)}` : new Date(data.closing) > new Date() ? `Closes in ${until(data.closing)}` : "Waiting for the official close";
   const plan = !data.events ? "" : data.events.length ? `. US data at ${clock(data.events[0].time)}: ${data.events[0].title.replace(/ [mqy]\/[mqy]$/, "")}` : ". No major US data";
-  $("when").textContent = `${date(data.day)}. ${state}${plan}`;
+  $("when").textContent = `${night}. ${state}${plan}${data.written ? `. Written down at ${clock(data.written)}` : ""}`;
   $("range").textContent = `${level(data.edges[0])} to ${level(data.edges[4])}`;
   $("chance").textContent = `${Math.round(100 * data.chance)}%`;
   field($("meter"), data.closes.filter(move => move > 0).length);
-  $("baseline").textContent = "Follows the overnight move";
+  $("baseline").textContent = "Mostly repeats the overnight move";
   $("gap").textContent = signed(data.gap);
-  field($("scale"), Math.round(50 * Math.min(1, Math.abs(data.gap) / data.usual)));
-  $("shift").textContent = `News adds ${signed(data.shift)}. Usual day \u00b1${data.usual.toFixed(1)}%`;
-  $("hits").textContent = `${past.sessions.filter(row => row.edges[0] <= row.change && row.change <= row.edges[4]).length} of ${past.sessions.length}`;
+  $("usual").textContent = `A usual day moves \u00b1${data.usual.toFixed(1)}%`;
+  const inside = past.sessions.filter(row => row.edges[0] <= row.change && row.change <= row.edges[4]).length, test = past.tests.range["2026"];
+  $("hits").textContent = `${Math.round(100 * test.Heft.inside[0])}% of ${test.sessions}`;
+  $("more").textContent = `Last ${past.sessions.length}: ${inside}. How good is it?`;
   grid = drawChart($("chart"), data, picked, fresh);
   drawNews();
   $("markets").replaceChildren(...Object.entries(data.others).map(([name, values]) => {
@@ -47,14 +49,14 @@ function draw(fresh = false) {
 
 /** List the stories of the night. Pointing at one marks its time in the chart. */
 function drawNews() {
-  $("count").textContent = `${data.stories.length} stories`;
+  $("count").textContent = `${data.stories.length} stories, they shift the forecast by ${signed(data.shift)}`;
   $("stories").replaceChildren(...data.stories.map(story => {
     const row = make("tr"), title = make("td"), link = make("a", story.title);
     if (/^https?:/.test(story.url)) Object.assign(link, { href: story.url, target: "_blank", rel: "noopener noreferrer" });
-    title.append(link, make("span", `  ${story.source}`));
+    title.append(link, make("span", `  ${story.source}${story.told > 1 ? `, told ${story.told} times` : ""}`));
     const sound = make("td"), tone = story.tone > 0.1 ? "up" : story.tone < -0.1 ? "down" : "";
     sound.append(make("span", tone === "up" ? "good" : tone === "down" ? "bad" : "neutral", tone));
-    row.append(make("td", moment(story.time)), title, sound, make("td", story.told), make("td", signed(story.before)), make("td", story.move === null ? "" : signed(story.move)));
+    row.append(make("td", moment(story.time)), title, sound, make("td", signed(story.before)), make("td", story.move === null ? "" : signed(story.move)));
     const mark = on => () => { picked = on ? story : null; grid = drawChart($("chart"), data, picked, false); };
     row.onmouseenter = link.onfocus = mark(true);
     row.onmouseleave = link.onblur = mark(false);
@@ -93,17 +95,28 @@ function drawProof() {
   const live = past.sessions.filter(row => row.live).length;
   $("tests").innerHTML = `<p>The range is what Heft does well. It should hold 80% of closes. The penalty adds the width and every miss, so lower is better.</p>
     <table><tr><th></th><th>2010 to 2020</th><th>penalty</th><th>2026</th><th>penalty</th></tr>
-      ${row("Heft", "Heft")}${row("Volatility index as it is", "volatility index as it is")}${row("Same range every day", "same range every day")}</table>
-    <p>These are ${old.sessions.toLocaleString("en")} and ${now.sessions} sessions. In the last ${past.sessions.length}, only ${$("hits").textContent} closes landed inside.</p>
-    <p>The direction is nothing special. Heft was right ${share(direction["2026"].right)} of the time in 2026. Simply expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve either in a measurable way.</p>
+      ${row("Heft", "Heft")}${row("Volatility index as it is", "volatility index as it is")}${row("Same range every day", "same range every day")}${row("Recent price swings", "recent price swings")}</table>
+    <p>These are ${old.sessions.toLocaleString("en")} and ${now.sessions} sessions. The last ${past.sessions.length} were harder: ${past.sessions.filter(row => row.edges[0] <= row.change && row.change <= row.edges[4]).length} closes landed inside.</p>
+    <p>The direction is nothing special. Heft was right ${share(direction["2026"].right)} of the time in 2026. Simply expecting the overnight move to last was right ${share(direction["2026"]["right, same as the overnight move"])}. News did not improve that in a measurable way.</p>
     <p>${live ? `${live} of the forecasts on this page were written down before the opening. The others are` : "All past forecasts on this page are"} replays from what was known at 9:00 in New York. This is no way to make money: the overnight move is already in the price at the opening.</p>`;
+}
+
+/** Ask the server. When it does not answer, say so and try again. */
+async function ask(address) {
+  for (;;) {
+    try {
+      const reply = await fetch(address);
+      if (reply.ok) return await reply.json();
+    } catch { /* no connection, same as a bad answer */ }
+    $("when").textContent = "The data did not load. Trying again in 10 seconds";
+    await new Promise(done => setTimeout(done, 10000));
+  }
 }
 
 /** Open one session. */
 async function load(day) {
-  const me = ++asked, reply = await fetch(`/api/session?day=${day}`);
-  if (me !== asked || !reply.ok) return;
-  const answer = await reply.json();
+  const me = ++asked, answer = await ask(`/api/session?day=${day}`);
+  if (me !== asked) return;
   const same = data?.day === day;
   data = answer;
   if (!same) picked = null;
@@ -116,14 +129,11 @@ $("close").onclick = () => $("proof").close();
 new ResizeObserver(() => data && draw()).observe($("plot"));
 
 (async () => {
-  past = await (await fetch("/api/record")).json();
+  past = await ask("/api/record");
   await load(past.coming);
   setInterval(async () => {
     if (document.hidden || data.day !== past.coming) return;
-    const shown = past.coming;
-    const reply = await fetch("/api/record");
-    if (!reply.ok) return;
-    past = await reply.json();
-    load(past.coming === shown ? shown : past.coming);
+    past = await ask("/api/record");
+    load(past.coming);
   }, 60000);
 })();

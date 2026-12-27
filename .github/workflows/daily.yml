@@ -2,9 +2,11 @@ name: Daily forecast
 
 on:
   schedule:
-    # Starts early because GitHub can be late. The script waits until 9:00 in New York.
-    - cron: "17 13 * 11,12,1,2,3 1-5"
-    - cron: "17 12 * 4-10 1-5"
+    # Two early starts because GitHub can be late. The first waits until 9:00 in New York, the second is the backup.
+    - cron: "7 13 * 11,12,1,2,3 1-5"
+    - cron: "37 13 * 11,12,1,2,3 1-5"
+    - cron: "7 12 * 4-10 1-5"
+    - cron: "37 12 * 4-10 1-5"
   workflow_dispatch:
     inputs:
       test:
@@ -15,12 +17,16 @@ on:
 permissions:
   contents: write
 
+concurrency: daily-forecast
+
 jobs:
   forecast:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

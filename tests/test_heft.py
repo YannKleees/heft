@@ -77,7 +77,8 @@ def test_simple_ranges_are_scored_fairly():
     days = pd.date_range("2026-01-01", periods=10)
     df = pd.DataFrame({"gap": 0.0, "change": [0.5] * 8 + [2.0, -3.0], "day": 1.0}, days)
     said = pd.DataFrame({"low": -1.0, "high": 1.0, "inner low": -0.4, "inner high": 0.4}, days)
-    scores = evaluate.ranges(df, said, (-3, 3))
+    others = {"same range every day": pd.DataFrame({"low": -3.0, "high": 3.0}, days)}
+    scores = evaluate.ranges(df, said, others)
     assert scores["Heft"]["inside"][0] == 0.8
     assert scores["Heft"]["penalty"][0] == pytest.approx(2 + 10 * (1 + 2) / 10)
     assert scores["same range every day"]["penalty"][0] == 6
@@ -88,3 +89,16 @@ def test_published_numbers_match_the_saved_sessions():
     for name, path in (("2010 to 2020", evaluate.PAST), ("2026", evaluate.RECENT)):
         df = pd.read_csv(path, index_col=0, parse_dates=True)
         assert saved[name]["sessions"] == len(df["2010":])
+
+
+def test_volatility_is_only_used_once_published():
+    days = pd.DatetimeIndex(["2026-12-22", "2026-12-23", "2026-12-24"])
+    fear = pd.Series([10.0, 20.0, 30.0], days) * np.sqrt(252)
+    assert evaluate.usual(fear, pd.DatetimeIndex(["2026-12-28"])).iloc[0] == pytest.approx(20)
+
+
+def test_simple_ranges_follow_the_price_before_the_opening():
+    days = pd.date_range("2026-01-01", periods=20)
+    df = pd.DataFrame({"gap": 1.0, "rest": np.linspace(-1, 1, 20), "day": 1.0, "swings": 2.0}, days)
+    for one in evaluate.simple(df, df).values():
+        assert ((one["low"] + one["high"]) / 2).to_numpy() == pytest.approx(1.0)

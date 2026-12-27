@@ -152,26 +152,32 @@ def rebuild():
 
 def usual(fear, days):
     """
-    Turn the volatility index into the usual daily move, known on the evening before.
+    Turn the volatility index into the usual daily move.
+
+    FRED publishes the value of a session only on the next morning after 9:00, so the one before it is used.
 
     :param fear: VXN by date
     :param days: session dates
     :return: Series in percent
     """
-    return (fear.reindex(fear.index.union(days)).shift().ffill() / np.sqrt(252)).reindex(days)
+    return (fear.reindex(fear.index.union(days)).ffill().shift(2) / np.sqrt(252)).reindex(days)
 
 
-def load(path, fear, hours):
+def load(path, fear, close, hours):
     """
     Read saved sessions and add how far prices usually move from 9:00 until the close.
 
     :param path: file written by :func:`rebuild`
     :param fear: VXN by date
+    :param close: official close of the Nasdaq 100
     :param hours: usual squared move of each hour
     :return: DataFrame by date
     """
     df = pd.read_csv(path, index_col=0, parse_dates=True)
+    if "rest" not in df:
+        df["rest"] = df["change"] - df["gap"]
     df["day"] = usual(fear, df.index)
+    df["swings"] = np.sqrt(((100 * close.pct_change()) ** 2).ewm(span=20).mean()).shift().reindex(df.index)
     ends = [(market.window(day)[1], market.closing(day)) for day in df.index]
     df["usual"] = df["day"] * [forecast.width(start, [end], {"hours": hours})[0] for start, end in ends]
     df["told"] = df["stories"].fillna(0) >= forecast.FEWEST
@@ -240,29 +246,42 @@ def direction(df, said):
     }
 
 
-def ranges(df, said, plain):
+def simple(train, test):
     """
-    Compare the 8 of 10 range with two simple ranges around the price at 9:00.
+    Make three simple 8 of 10 ranges around the price at 9:00.
+
+    :param train: earlier sessions
+    :param test: sessions to forecast
+    :return: dict of DataFrames with low and high
+    """
+    same = train["rest"].quantile([0.1, 0.9]).to_numpy()
+    swings = (train["rest"] / train["swings"]).quantile([0.1, 0.9]).to_numpy()
+    parts = {
+        "volatility index as it is": np.outer(test["day"], [-1.2816, 1.2816]),
+        "same range every day": np.outer(np.ones(len(test)), same),
+        "recent price swings": np.outer(test["swings"], swings),
+    }
+    return {name: pd.DataFrame(part + test[["gap"]].to_numpy(), test.index, ["low", "high"]) for name, part in parts.items()}
+
+
+def ranges(df, said, others):
+    """
+    Compare the 8 of 10 range with simple ones.
 
     The penalty is the width of the range plus ten times the distance of every close outside it (Winkler score).
 
     :param df: sessions
     :param said: result of :func:`apply`
-    :param plain: pair of moves after 9:00 that held 8 of 10 past sessions, the same every day
+    :param others: result of :func:`simple`
     :return: dict of scores
     """
     rng, change = np.random.default_rng(0), df["change"]
-    options = {
-        "Heft": (said["low"], said["high"]),
-        "volatility index as it is": (df["gap"] - 1.2816 * df["day"], df["gap"] + 1.2816 * df["day"]),
-        "same range every day": (df["gap"] + plain[0], df["gap"] + plain[1]),
-    }
     out, penalties = {}, {}
-    for name, (low, high) in options.items():
-        miss = (low - change).clip(lower=0) + (change - high).clip(lower=0)
-        penalties[name] = high - low + 10 * miss
+    for name, one in ({"Heft": said} | others).items():
+        miss = (one["low"] - change).clip(lower=0) + (change - one["high"]).clip(lower=0)
+        penalties[name] = one["high"] - one["low"] + 10 * miss
         out[name] = {
-            "inside": interval(miss == 0, rng), "width": round(float((high - low).mean()), 3),
+            "inside": interval(miss == 0, rng), "width": round(float((one["high"] - one["low"]).mean()), 3),
             "penalty": interval(penalties[name], rng),
         }
         if name != "Heft":
@@ -273,18 +292,20 @@ def ranges(df, said, plain):
 
 def main():
     """Learn the rule, test it and save both."""
-    hours, fear = json.loads(HOURS.read_text()), prices.official("VXNCLS")
-    past, recent = (load(path, fear, hours) for path in (PAST, RECENT))
+    hours = json.loads(HOURS.read_text())
+    fear, close = prices.official("VXNCLS"), prices.official("NASDAQ100")
+    past, recent = (load(path, fear, close, hours) for path in (PAST, RECENT))
     rule, rng = learn(past, hours), np.random.default_rng(0)
 
-    full, plain, same = [], [], []
+    full, plain, others = [], [], []
     for year in range(2010, 2021):
         train, test = past[past.index.year < year], past[past.index.year == year]
         yearly = learn(train, hours)
         full.append(apply(test, yearly))
         plain.append(apply(test, yearly, use=0))
-        same.append(pd.DataFrame([train["rest"].quantile([0.1, 0.9]).tolist()] * len(test), test.index))
-    full, plain, same = (pd.concat(one) for one in (full, plain, same))
+        others.append(simple(train, test))
+    full, plain = pd.concat(full), pd.concat(plain)
+    others = {name: pd.concat([one[name] for one in others]) for name in others[0]}
     old = past.loc[full.index]
     now = apply(recent, rule)
     season = recent[recent["told"]]
@@ -296,8 +317,8 @@ def main():
     told = old["told"]
     res = {
         "range": {
-            "2010 to 2020": ranges(old, full, (same[0], same[1])) | {"sessions": len(old)},
-            "2026": ranges(recent, now, past["rest"].quantile([0.1, 0.9]).tolist()) | {"sessions": len(recent)},
+            "2010 to 2020": ranges(old, full, others) | {"sessions": len(old)},
+            "2026": ranges(recent, now, simple(past, recent)) | {"sessions": len(recent)},
         },
         "direction": {"2010 to 2020": direction(old, full), "2026": direction(recent, now)},
         "change of the Brier score by news, below 0 is better": {

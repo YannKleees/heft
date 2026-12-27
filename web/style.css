@@ -1,6 +1,6 @@
 @font-face { font-family: Urbanist; src: url(urbanist.woff2) format("woff2"); font-weight: 100 900; }
 @font-face { font-family: "Geist Mono"; src: url(geist-mono.woff2) format("woff2"); font-weight: 100 900; }
-:root { --desk: #dedddb; --strip: #f3f2ef; --line: #e3e1dc; --cell: #f3f2ef; --ink: #161616; --soft: #5e5c58; --p1: #f9d3e8; --p2: #f3a9d5; --p3: #dd63ad; --p4: #a3176f; --fall: #b9b6af; --mono: "Geist Mono", ui-monospace, monospace; }
+:root { --desk: #dedddb; --strip: #f3f2ef; --line: #e3e1dc; --cell: #f3f2ef; --ink: #161616; --soft: #5e5c58; --p1: #f7c8e2; --p2: #ee96cb; --p3: #cf4a9c; --p4: #a3176f; --fall: #918e87; --mono: "Geist Mono", ui-monospace, monospace; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 body { display: grid; grid-template: auto auto minmax(0, 1fr) 224px auto / minmax(0, 2.25fr) minmax(0, 1fr); gap: 12px; height: 100vh; min-height: 800px; padding: 18px 20px 8px; background: var(--desk); color: var(--ink); font: 500 15px/1.35 Urbanist, system-ui, sans-serif; }
@@ -34,14 +34,14 @@ article h2 { color: var(--soft); font-weight: 500; }
 .dark { background: var(--ink); color: #fff; }
 .dark h2 { color: #c9c7c2; }
 .dark .foot { background: #2a2a2a; color: #dad8d3; }
-#meter, #scale { position: absolute; right: 18px; top: 24px; display: grid; gap: 2px; grid-template-columns: repeat(10, 6px); grid-auto-rows: 6px; }
-#meter b, #scale b { background: #dcdad5; border-radius: 1.5px; }
+#meter { position: absolute; right: 18px; top: 24px; display: grid; gap: 2px; grid-template-columns: repeat(10, 6px); grid-auto-rows: 6px; }
+#meter b { background: #dcdad5; border-radius: 1.5px; }
 #meter .on { background: var(--p3); }
-#scale .on { background: var(--ink); }
 
 #plot { position: relative; flex: 1; min-height: 0; margin: 10px 18px 10px; touch-action: pan-y; }
 #chart { position: absolute; inset: 0; width: 100%; height: 100%; }
 #chart text { font: 500 13px Urbanist, system-ui, sans-serif; fill: var(--soft); }
+#chart .halo { stroke: #fff; stroke-width: 5px; paint-order: stroke; }
 #chart .number { font: 500 12.5px var(--mono); }
 #chart .strong { font-weight: 700; fill: var(--ink); }
 #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 3px; }
@@ -55,6 +55,8 @@ article h2 { color: var(--soft); font-weight: 500; }
 #tip { position: absolute; top: 24px; background: #fff; border-radius: 10px; box-shadow: 0 2px 14px rgb(0 0 0 / 0.16); padding: 8px 12px; font-size: 14px; pointer-events: none; max-width: 280px; }
 #tip b { display: block; font: 600 15px var(--mono); }
 
+.in, .out { display: inline-block; width: 12px; height: 6px; border-radius: 2px; background: var(--ink); margin: 0 6px 2px 0; }
+.out { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); margin-left: 10px; }
 #record { flex: 1; min-height: 0; margin: 14px 18px; overflow: visible; }
 #record g { cursor: pointer; }
 #record .hit { fill: transparent; }
@@ -72,7 +74,7 @@ th:first-child, td:first-child { padding-left: 18px; }
 #news td:first-child, #news td:nth-child(n+4), #markets b { font-family: var(--mono); font-size: 13.5px; letter-spacing: -0.02em; }
 #news th:nth-child(n+4), #news td:nth-child(n+4) { text-align: right; }
 #news th:last-child, #news td:last-child { padding-right: 18px; }
-#news tbody tr:hover, #news .on { background: var(--strip); }
+#news tbody tr:hover { background: var(--strip); }
 
 #markets { list-style: none; flex: 1; display: flex; flex-direction: column; padding: 4px 18px 8px; }
 #markets li { flex: 1; display: grid; grid-template-columns: 84px 1fr 72px; align-items: center; gap: 12px; }
@@ -97,7 +99,7 @@ dialog td + td { font-family: var(--mono); font-size: 14px; }
   #cards { grid-template-columns: 1fr 1fr; gap: 10px; }
   #cards .dark { grid-column: 1 / -1; }
   #cards article:last-child { grid-column: 1 / -1; }
-  #meter, #scale, #legend .wide { display: none; }
+  #meter, #legend .wide { display: none; }
   #plot { flex: none; height: 380px; margin: 10px 12px; }
   #record { flex: none; height: 170px; }
   .scroll { max-height: 420px; }
@@ -109,7 +111,8 @@ dialog td + td { font-family: var(--mono); font-size: 14px; }
   #news tr { display: grid; grid-template-columns: auto auto 1fr; padding: 10px 16px; border-top: 1px solid var(--line); }
   #news td, #news td:first-child, #news td:last-child { border: 0; padding: 0 14px 0 0; }
   #news td:nth-child(2) { order: -1; grid-column: 1 / -1; width: auto; max-width: none; white-space: normal; padding: 0 0 4px; }
-  #news td:nth-child(4), #news td:nth-child(5) { display: none; }
+  #news td:nth-child(4) { display: none; }
   #news td:last-child { padding: 0; }
+  #news td:last-child:not(:empty)::before { content: "30 min later "; font-family: Urbanist, sans-serif; color: var(--soft); }
 }
 @media (prefers-reduced-motion: reduce) { .night, .ahead { animation: none; } }

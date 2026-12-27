@@ -83,7 +83,7 @@ def refresh():
             if time.time() - state[name] > pause:
                 try:
                     state.update(load())
-                except OSError:
+                except (OSError, ValueError, KeyError):
                     if not state[name]:
                         raise
                 state[name] = time.time()
@@ -93,7 +93,10 @@ def watch():
     """Keep collecting news and prices while nobody looks."""
     while True:
         time.sleep(60)
-        refresh()
+        try:
+            refresh()
+        except Exception as error:  # noqa: BLE001, one bad answer must not stop the collection
+            print("Refresh failed:", error)
 
 
 def days():
@@ -122,7 +125,8 @@ def judge(day):
     gap = 100 * (prices.at(line, at) / prices.at(line, start) - 1)
     seen = state["desk"].night(state["news"], day)
     shift = forecast.shift(seen.groupby("story")["tone"].mean().tolist(), rule)
-    usual = float(state["fear"][:day - pd.Timedelta(days=1)].iloc[-1]) / np.sqrt(252)
+    before = start.tz_convert(market.ZONE).tz_localize(None).normalize()
+    usual = float(state["fear"][:before - pd.Timedelta(days=1)].iloc[-1]) / np.sqrt(252)  # the newest value known at 9:00
     ends = pd.date_range(at, market.closing(day), periods=25)
     wide = usual * forecast.width(at, ends, rule)
     return {

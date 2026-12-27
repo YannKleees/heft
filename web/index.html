@@ -12,30 +12,30 @@
 <body>
   <header>
     <p class="brand">Heft</p>
-    <div><h1 id="title">Reading the night</h1><p id="when"></p></div>
+    <div><h1 id="title">Nasdaq 100 forecast</h1><p id="when" role="status">Loading prices and news</p></div>
     <nav aria-label="Session"><button id="back" aria-label="Session before">‹</button><button id="next" aria-label="Session after">›</button><button id="live">Next session</button></nav>
   </header>
 
   <section id="cards" aria-label="Key numbers" aria-live="polite">
     <article class="card dark"><h2>Likely close</h2><p class="value" id="range"></p><p class="foot">8 of 10 closes should land here</p></article>
     <article class="card"><h2>Chance of a rise</h2><p class="value" id="chance"></p><i id="meter"></i><p class="foot" id="baseline"></p></article>
-    <article class="card"><h2>Moved overnight</h2><p class="value" id="gap"></p><i id="scale"></i><p class="foot" id="shift"></p></article>
-    <article class="card"><h2>Closed in range</h2><p class="value" id="hits"></p><button class="foot link" id="more">How good is it?</button></article>
+    <article class="card"><h2>Moved overnight</h2><p class="value" id="gap"></p><p class="foot" id="usual"></p></article>
+    <article class="card"><h2>Closes inside the range</h2><p class="value" id="hits"></p><button class="foot link" id="more"></button></article>
   </section>
 
   <main class="card">
-    <h2 class="strip">Nasdaq 100 <span id="legend"><i class="p1"></i><i class="p2"></i><i class="p3"></i><b>more likely</b><span class="wide">1 block at the end = 1 of 50 closes: </span><i class="p3"></i><b>higher</b><i style="background: var(--fall)"></i><b>lower</b></span></h2>
+    <h2 class="strip">Nasdaq 100 <span id="legend"><i class="p1"></i><i class="p2"></i><i class="p3"></i><b>more likely</b><span class="wide">Right edge: 50 possible closes, </span><i class="p3"></i><b>higher</b><i style="background: var(--fall)"></i><b>lower</b></span></h2>
     <div id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></div>
   </main>
 
   <section class="card" id="past">
-    <h2 class="strip">Track record <span>range and real close</span></h2>
+    <h2 class="strip">Track record <span><i class="in"></i>inside <i class="out"></i>outside</span></h2>
     <svg id="record" role="group" aria-label="Past sessions"></svg>
   </section>
 
   <section class="card" id="news">
     <h2 class="strip">Overnight news <span id="count"></span></h2>
-    <div class="scroll" tabindex="0" role="region" aria-label="Overnight news"><table><thead><tr><th>Time</th><th>Headline</th><th>Sounds</th><th>Outlets</th><th>30 min before</th><th>after</th></tr></thead><tbody id="stories"></tbody></table></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Overnight news"><table><thead><tr><th>Time</th><th>Headline</th><th>Sounds</th><th>30 min before</th><th>after</th></tr></thead><tbody id="stories"></tbody></table></div>
   </section>
 
   <section class="card" id="others">
