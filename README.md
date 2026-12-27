@@ -42,6 +42,7 @@ python daily.py --test         # prints the forecasts for the next session
 python stocks.py               # learns and tests the rule for stocks from the saved sessions and FRED
 python evaluate.py             # the same for the Nasdaq 100
 python export.py               # saves the demo without a server to site
+python plots.py                # draws the charts, needs matplotlib
 python trade.py                # lets an agent trade the past
 python rebuild.py              # makes the saved sessions from all raw sources, about 15 minutes and 950 MB
 ```
@@ -59,6 +60,7 @@ python rebuild.py              # makes the saved sessions from all raw sources, 
 | `app.py`, `daily.py` | Start the dashboard, write down the forecasts of the day |
 | `export.py`, `web/demo.js` | The demo: saved forecasts, live prices fetched by the browser |
 | `stocks.py`, `evaluate.py`, `trade.py`, `rebuild.py` | Learn and test, simulate trading, make the data |
+| `plots.py` | Draws the charts from the saved results |
 
 ## From the real routine to the screen
 
@@ -105,11 +107,19 @@ These are 94,231 stock days of 28 companies and 1,452 of 12 stocks, 7 July to 24
 
 The lead is about 0.3% over the first rule and 1.3% over the second.
 
+![Extra penalty of four simple rules compared with Heft, 2010 to 2023 and 2026, with 95% intervals](figures/chart-rules.png)
+
+![Share of closes inside the range in each year from 2010 to 2023, between 77% and 83%](figures/chart-years.png)
+
 **Large overnight moves.** Our older rule without the overnight move held only 53 to 61% of closes after very large ones (own side test). The new one held 81% [78, 84] on 853 stock days from 2010 to 2023 with an overnight move above three times a usual day. For smaller moves it held 78 to 80%.
+
+![Share of closes inside the range by size of the overnight move](figures/chart-nights.png)
 
 After a fall larger than a usual day the price fell further on 48.3% [45.7, 51.4] of days.
 
 **During the session** the range follows the price and narrows. On 1,428 stock days of 2026 it held 80% to 84% at every full hour. The penalty was always lower than for a range that shrinks evenly, at 12:00 for example 4.66 instead of 5.21.
+
+![Penalty at every full hour for Heft and for a range that shrinks evenly](figures/chart-session.png)
 
 **News.** Company headlines in the archive have no clock time, so only news from the day before could be tested. On 11,186 stock days from 2012 to 2020 the tone changed the penalty by -0.0001 [-0.0023, 0.0022]. A wider range after many headlines made it slightly worse, 0.0039 [0.0012, 0.0068].
 
