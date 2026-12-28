@@ -13,7 +13,7 @@ One row per session, for stocks one per stock and session. No headlines. Moves a
 | `during.csv` | Nasdaq 100, 2026: move since the last close at every full hour from 9:00 to 16:00 | Hyperliquid |
 | `swings.csv` | Nasdaq 100, 2006 to 2020 and 2026: swing of each session | FNSPID, Hyperliquid |
 | `hours.json` | Usual squared move of each hour for the Nasdaq 100 | Hyperliquid |
-| `live.json` | Forecasts of all 13, written down before the opening from 28 December 2026 on | Heft |
+| `live.json` | Forecasts of all 13, written down before the opening, none for 28 December 2026 because the job did not start | Heft |
 
 A swing is the variance estimated from the opening, high, low and close. In the files with hours the values stand for 0:00 to 23:00 in New York, the last one for the weekend.
 

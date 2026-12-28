@@ -2,11 +2,9 @@ name: Daily forecast
 
 on:
   schedule:
-    # Two early starts because GitHub can be late. The first waits until 9:00 in New York, the second is the backup.
-    - cron: "7 13 * 11,12,1,2,3 1-5"
-    - cron: "37 13 * 11,12,1,2,3 1-5"
-    - cron: "7 12 * 4-10 1-5"
-    - cron: "37 12 * 4-10 1-5"
+    # GitHub drops many scheduled starts, so there are 20. The first to arrive waits until 9:00 in New York.
+    # The next ones find the forecasts stored and change nothing. This covers summer and winter time.
+    - cron: "7,22,37,52 9-13 * * 1-5"
   workflow_dispatch:
     inputs:
       test:
@@ -22,7 +20,7 @@ concurrency: daily-forecast
 jobs:
   forecast:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
         with:
