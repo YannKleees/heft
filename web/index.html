@@ -26,18 +26,15 @@
       <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
       <nav aria-label="Pages"><a href="#">Today</a><a href="#news">News<span id="fresh"></span></a><a href="#practice">Practice</a><a href="#record">Record</a><a href="#markets">Markets</a></nav>
     </div>
-    <img id="mark" src="logo.svg" alt="" width="28" height="28">
     <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
-    <button id="replay" aria-label="Replay" title="Replay the day in ten seconds"></button>
-    <button id="theme" aria-label="Dark mode" title="Light or dark"></button>
+    <button id="more" aria-label="Chart, look and replay"></button>
     <p id="when" role="status">Loading prices and news</p>
   </header>
 
   <div id="answer">
     <p id="verdict" hidden></p>
-    <p id="now"><b id="price"></b> <span id="change"></span> <span id="mood"></span></p>
-    <p><label id="stake"><span id="sign"></span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span> <a id="own" href="#practice" hidden></a></p>
-    <p id="top-story" hidden><a target="_blank" rel="noopener noreferrer"></a></p>
+    <p id="price"></p>
+    <p><span id="change"></span> <span id="mood"></span></p>
   </div>
 
   <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
@@ -81,11 +78,22 @@
     </section>
   </aside>
 
-  <footer id="spans" role="group" aria-label="Time shown">
+  <div id="spans" role="group" aria-label="Time shown">
     <button value="0">1D</button>
     <button value="5">1W</button>
     <button value="21">1M</button>
-    <button id="kind" aria-label="Change the chart"></button>
+  </div>
+
+  <footer id="facts">
+    <p id="stake"><label><span id="sign"></span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span></p>
+    <a id="own" href="#practice" hidden></a>
+    <a id="story" target="_blank" rel="noopener noreferrer" title="Top story, picked by an AI model" hidden></a>
   </footer>
+
+  <dialog id="options" aria-label="Chart, look and replay">
+    <p id="kinds" role="group" aria-label="Chart"><span>Chart</span><button value="blocks">Blocks</button><button value="candles">Candles</button><button value="line">Line</button></p>
+    <p id="looks" role="group" aria-label="Look"><span>Look</span><button value="light">Light</button><button value="dark">Dark</button></p>
+    <button id="replay" class="main">Replay the day</button>
+  </dialog>
 </body>
 </html>

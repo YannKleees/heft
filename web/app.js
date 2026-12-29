@@ -51,6 +51,9 @@ const short = day =>
   new Date(`${day}T12:00Z`)
     .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
     .replace(",", "");
+/** Name a day in the header, the one of now in one word. */
+const isToday = day => day === new Date().toLocaleDateString("en-CA");
+const label = day => (isToday(day) ? "Today" : short(day));
 const clock = time => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const moment = time => `${new Date(time).toLocaleDateString("en-GB", { weekday: "short" })} ${clock(time)}`;
 
@@ -76,6 +79,7 @@ const inside = row => row.edges[0] <= row.change && row.change <= row.edges[4];
 /** Look at the session from the moment under the pointer, from now while it runs, or from 9:00. */
 function paint(fresh = false) {
   drawSpans();
+  drawStory();
   if (span && joined?.asset === data.asset) return drawSpan();
   const [time, move] = travel ?? data.tick ?? [data.at, data.gap];
   view = outlook(data, +new Date(time), move);
@@ -134,7 +138,7 @@ function drawAnswer(seen) {
     still = Math.abs(move) < 0.05 || !sizes.length,
     verdict = share >= 0.3 ? "normal" : share >= 0.1 ? "larger than usual" : "unusual",
     way = Math.abs(move) < 0.05 ? "unchanged" : `${move < 0 ? "down" : "up"} ${Math.abs(move).toFixed(1)}%`;
-  drawNow(price(seen, move), move, (seen.close * move) / 100, still ? "" : `${verdict[0].toUpperCase()}${verdict.slice(1)}`);
+  drawNow(price(seen, move), move, (seen.close * move) / 100, playing ? moment(time) : !sizes.length ? "" : `${verdict[0].toUpperCase()}${verdict.slice(1)}`);
   say("verdict", `${called()} ${done ? "closed" : over ? "was" : "is"} ${way}.${still ? "" : ` That is ${verdict}.`}`);
   const often = Math.min(9, Math.round(10 * share));
   $("mood").title = still
@@ -149,24 +153,29 @@ function drawAnswer(seen) {
   say(
     "worth",
     done
-      ? ` became ${money(amount * (1 + move / 100))}. The forecast was ${low} to ${high}.`
+      ? ` became ${money(amount * (1 + move / 100))}, forecast ${low} to ${high}.`
       : over
-        ? `. The forecast was ${low} to ${high}.`
+        ? ` had a forecast of ${low} to ${high}.`
         : ` becomes ${low} to ${high} on 8 of 10 days.`,
   );
-  // The strip only grows, otherwise the chart would jump when a number gets shorter.
-  $("answer").style.setProperty("--tall", `${tall}px`);
-  tall = Math.max(tall, $("answer").offsetHeight);
-  $("answer").style.setProperty("--tall", `${tall}px`);
+  // The line only grows, otherwise the chart would jump when a number gets shorter.
+  $("stake").style.minHeight = `${tall}px`;
+  tall = Math.max(tall, $("stake").offsetHeight);
+  $("stake").style.minHeight = `${tall}px`;
   drawOwn();
-  const story = $("top-story").firstChild;
-  $("top-story").hidden = !data.top || playing;
-  if (data.top && story.textContent !== data.top.title) Object.assign(story, { textContent: data.top.title, href: data.top.url, title: "Top story, picked by an AI model" });
+}
+
+/** Show the top story of the day. */
+function drawStory() {
+  $("story").hidden = !data.top;
+  if (!data.top) return;
+  say("story", data.top.title);
+  $("story").href = data.top.url;
 }
 
 /** Give the field for the amount the width of its text. */
 function fit() {
-  $("amount").style.width = `${Math.max(1, $("amount").value.length) + 0.05}ch`;
+  if (!CSS.supports("field-sizing", "content")) $("amount").style.width = `${Math.max(1, $("amount").value.length) + 0.05}ch`;
 }
 
 $("amount").oninput = () => {
@@ -256,10 +265,10 @@ function drawMarkets() {
 function draw(fresh = false) {
   $("name").textContent = data.name;
   $("asset").value = data.asset;
-  $("day").textContent = short(data.day);
+  $("day").textContent = label(data.day);
   const days = [past.coming, ...past.sessions.map(row => row.day).reverse()];
   if ($("date").length !== days.length || $("date").options[0].value !== days[0])
-    $("date").replaceChildren(...days.map(day => new Option(short(day), day)));
+    $("date").replaceChildren(...days.map(day => new Option(label(day), day)));
   $("date").value = data.day;
   $("replay").hidden = !past.sessions.length;
   if (!follow()) document.title = TITLE;
@@ -312,7 +321,8 @@ async function replay() {
     to = +new Date(data.closing),
     times = data.price.map(one => +new Date(one[0])),
     moves = data.price.map(one => one[1]);
-  $("replay").ariaPressed = true;
+  $("more").ariaLabel = "Stop the replay";
+  $("more").className = "stop";
   $("plot").onpointerleave();
   const step = now => {
     if (playing !== me) return;
@@ -320,8 +330,6 @@ async function replay() {
     if (time >= to) return stop();
     travel = [time, between(times, moves, time)];
     paint();
-    $("when").className = "";
-    $("when").textContent = moment(time);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -331,7 +339,8 @@ async function replay() {
 function stop() {
   playing = 0;
   travel = null;
-  $("replay").ariaPressed = false;
+  $("more").ariaLabel = "Chart, look and replay";
+  $("more").className = "";
   paint();
   drawStatus();
 }
@@ -412,12 +421,20 @@ function mark() {
   drawRecord();
 }
 
+/** Put the line under the pointer and the values above it, inside the chart. While it is there the chart also shows its scales. */
+function place(x) {
+  const box = $("tip");
+  box.hidden = $("cross").hidden = false;
+  $("plot").className = "pointed";
+  $("cross").style.left = `${x}px`;
+  box.style.left = `${Math.max(0, Math.min(x - box.offsetWidth / 2, $("plot").clientWidth - box.offsetWidth))}px`;
+}
+
 /** Read the chart under the pointer. Where the session already has a price, show what the forecast was then. */
 function point(event) {
   if (!grid || playing) return;
   const area = $("plot").getBoundingClientRect(),
     x = event.clientX - area.left,
-    y = event.clientY - area.top,
     column = Math.floor(x / grid.cell);
   if (column < 0 || column >= grid.columns) return $("plot").onpointerleave();
   const time = grid.time(column),
@@ -438,11 +455,7 @@ function point(event) {
     box.append(make("div", `8 of 10: ${price(data, view.limit(0.1, time))} to ${price(data, view.limit(0.9, time))}`));
   if (plan) box.append(make("div", plan.title));
   if (near.length) box.append(make("div", near[0].title + (near.length > 1 ? ` and ${near.length - 1} more` : "")));
-  box.hidden = $("cross").hidden = false;
-  $("plot").className = "pointed";
-  $("cross").style.left = `${(column + 0.5) * grid.cell - 2}px`;
-  box.style.left = `${x > area.width / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
-  box.style.top = `${Math.min(y + 16, area.height - box.offsetHeight - 8)}px`;
+  place((column + 0.5) * grid.cell - 1);
 }
 $("plot").onpointerleave = () => {
   $("plot").className = "";
@@ -617,7 +630,14 @@ $("date").onchange = () => {
   span = null;
   load(data.asset, $("date").value);
 };
-$("replay").onclick = replay;
+$("more").onclick = () => (playing ? stop() : $("options").showModal());
+$("options").onclick = event => {
+  if (event.target === $("options")) $("options").close();
+};
+$("replay").onclick = () => {
+  $("options").close();
+  replay();
+};
 /** Write the newest moves into the list of stocks, just before it opens. */
 $("asset").onpointerdown = $("asset").onfocus = () => {
   for (const option of $("asset").options) {
@@ -637,7 +657,7 @@ document.querySelectorAll("nav a").forEach(one => {
   };
 });
 document.onkeydown = event => {
-  if ($("ticket").open) return;
+  if (document.querySelector("dialog[open]")) return;
   if (event.key === "Escape" && location.hash) location.hash = "";
   if (!data || event.altKey || event.ctrlKey || event.metaKey || /INPUT|SELECT/.test(event.target.tagName)) return;
   const go = location.hash === "#news" ? paper.turn : step;
@@ -652,26 +672,32 @@ window.onhashchange = () => {
 window.onresize = () => {
   tall = 0;
 };
-const KINDS = ["blocks", "candles", "line"];
-/** Name the kind of chart on its button. */
-const drawKind = () => ($("kind").textContent = settings.chart[0].toUpperCase() + settings.chart.slice(1));
-$("kind").onclick = () => {
-  settings.chart = KINDS[(KINDS.indexOf(settings.chart) + 1) % KINDS.length];
-  memory.set("chart", settings.chart);
-  drawKind();
+/** Let the buttons of a group choose one value. */
+function choose(group, value, act) {
+  const buttons = [...$(group).querySelectorAll("button")],
+    show = value => buttons.forEach(one => (one.ariaPressed = one.value === value));
+  buttons.forEach(one => {
+    one.onclick = () => {
+      show(one.value);
+      act(one.value);
+    };
+  });
+  show(value);
+}
+choose("kinds", settings.chart, kind => {
+  settings.chart = kind;
+  memory.set("chart", kind);
   if (data) paint();
-};
-drawKind();
+});
 /** Switch between light and dark. */
 function dress(look) {
   document.documentElement.dataset.look = look;
-  $("theme").ariaPressed = look === "dark";
   document.querySelectorAll('img[src^="logo.svg"]').forEach(one => (one.src = look === "dark" ? "logo.svg#dark" : "logo.svg"));
 }
-$("theme").onclick = () => {
-  dress(document.documentElement.dataset.look === "dark" ? "light" : "dark");
-  memory.set("look", document.documentElement.dataset.look);
-};
+choose("looks", document.documentElement.dataset.look ?? "light", look => {
+  dress(look);
+  memory.set("look", look);
+});
 dress(document.documentElement.dataset.look ?? "light");
 mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));

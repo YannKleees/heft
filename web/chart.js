@@ -1,7 +1,7 @@
 /* The chart in blocks or, as a setting, with a line. All moves are in percent since the last close. */
 
-const TOP = 36,
-  FOOT = 36;
+const TOP = 44,
+  FOOT = 32;
 
 /** Interpolate y at x between sorted points. */
 function between(xs, ys, x) {
@@ -66,13 +66,12 @@ function measure(svg, data, view) {
   const known = [...data.price, [data.at, data.gap], ...(data.tick ? [data.tick] : [])]
     .map(([time, move]) => [+new Date(time), move])
     .sort((a, b) => a[0] - b[0]);
-  const first = outlook(data),
-    reach = (first.high - first.low) / 8;
+  const first = outlook(data);
   const all = [
     0,
     ...known.map(one => one[1]),
-    first.low - reach,
-    first.high + reach,
+    first.low,
+    first.high,
     view.low,
     view.high,
     ...(data.frame ?? []),
@@ -83,7 +82,7 @@ function measure(svg, data, view) {
   const row = move => Math.max(0, Math.min(rows - 1, Math.round((move - low) / step))),
     top = index => TOP + (rows - 1 - index) * cell;
   const exact = move => top((move - low) / step) + cell / 2 - 1;
-  const label = small ? 68 : 92,
+  const label = small ? 56 : 64,
     columns = Math.floor((width - label) / cell),
     night = Math.round(columns * 0.5),
     ahead = columns - night;
@@ -123,29 +122,22 @@ function price(data, move) {
   });
 }
 
-/** Draw the price axis: lines at round prices and a tag for each price that matters. */
-function drawAxis(right, y, low, high, write, tags) {
+/** Write the prices that matter beside the chart. Lines at round prices wait until the chart is touched. */
+function drawAxis(width, right, y, low, high, write, marks) {
   const rough = (high - low) / 6,
     ten = 10 ** Math.floor(Math.log10(rough)),
     step = ten * ([1, 2, 5, 10].find(one => one * ten >= rough) ?? 10),
-    ticks = Array.from({ length: Math.floor(high / step) - Math.ceil(low / step) + 1 }, (_, i) => (Math.ceil(low / step) + i) * step);
-  const placed = tags.map(tag => ({ ...tag, y: y(tag.price) })).sort((a, b) => a.y - b.y);
-  placed.forEach((tag, i) => {
-    if (i) tag.y = Math.max(tag.y, placed[i - 1].y + 24);
+    ticks = Array.from({ length: Math.floor(high / step) - Math.ceil(low / step) + 1 }, (_, i) => (Math.ceil(low / step) + i) * step),
+    placed = marks.map(one => ({ text: write(one), y: y(one) })).sort((a, b) => a.y - b.y),
+    beside = (y, text, more = "") => words(width, y + 5, text, `text-anchor="end" ${more}`);
+  placed.forEach((one, i) => {
+    if (i) one.y = Math.max(one.y, placed[i - 1].y + 20);
   });
   const lines = ticks.map(one => {
-    const free = placed.every(tag => Math.abs(tag.y - y(one)) > 20);
-    return `<line x1="0" x2="${right}" y1="${y(one)}" y2="${y(one)}" class="grid"/>${free ? words(right + 8, y(one) + 4, write(one)) : ""}`;
+    const free = placed.every(mark => Math.abs(mark.y - y(one)) > 16);
+    return `<line x1="0" x2="${right}" y1="${y(one)}" y2="${y(one)}" class="grid"/>${free ? beside(y(one), write(one)) : ""}`;
   });
-  return {
-    lines: lines.join(""),
-    tags: placed
-      .map(
-        tag =>
-          `<rect x="${right + 1}" y="${tag.y - 11}" width="${write(tag.price).length * 7.4 + 13}" height="22" rx="2" class="${tag.name}"/>${words(right + 8, tag.y + 5, write(tag.price), `class="tag ${tag.name}-text"`)}`,
-      )
-      .join(""),
-  };
+  return `<g class="scale">${lines.join("")}</g>${placed.map(one => beside(one.y, one.text, 'class="strong"')).join("")}`;
 }
 
 /** Draw prices as candles, one for every few pixels. Each one opens where the one before closed. */
@@ -200,7 +192,7 @@ function drawChart(svg, data, view, picked, fresh) {
     { cell } = m,
     done = data.result !== null,
     end = m.height - FOOT + 8,
-    first = 12,
+    first = TOP - 8,
     split = m.night * cell - 1,
     right = m.columns * cell,
     start = +new Date(data.start),
@@ -210,13 +202,12 @@ function drawChart(svg, data, view, picked, fresh) {
       ? (split * (time - start)) / (m.at - start)
       : split + ((m.columns * cell - split) * (time - m.at)) / (close - m.at);
   const point = ([time, move]) => `${x(time).toFixed(1)} ${m.exact(move).toFixed(1)}`,
-    line = (x, name) => `<line x1="${x}" x2="${x}" y1="${first}" y2="${end}" class="${name}"/>`,
     from = Math.max(m.at, view.time),
     times = Array.from({ length: 49 }, (_, i) => from + ((close - from) * i) / 48),
     side = part => times.map(time => [time, view.limit(part, time)]);
   const area = (low, high, name) =>
     `<path d="M${[...side(high), ...side(low).reverse()].map(point).join("L")}Z" class="${name}"/>`;
-  // Once the view has moved on, the range of 9:00 stays as an outline.
+  // Once the view has moved on, a touch shows the range of 9:00 as an outline.
   const outline = [0.1, 0.9].map(part =>
     Array.from({ length: 49 }, (_, i) => m.at + ((close - m.at) * i) / 48)
       .map(time => point([time, m.first.limit(part, time)]))
@@ -248,28 +239,24 @@ function drawChart(svg, data, view, picked, fresh) {
         : "";
   const cost = move => data.close * (1 + move / 100),
     where = one => m.exact(100 * (one / data.close - 1)),
-    last = m.known.at(-1),
-    latest = done ? data.result : last[1],
-    axis = drawAxis(right, where, cost(m.low), cost(m.high), one => price(data, 100 * (one / data.close - 1)), [
-      { price: cost(view.high), name: "edge" },
-      { price: cost(view.low), name: "edge" },
-      { price: cost(latest), name: latest < 0 ? "fell" : "rose" },
+    last = done ? [close, data.result] : m.known.at(-1),
+    axis = drawAxis(m.width, right, where, cost(m.low), cost(m.high), one => price(data, 100 * (one / data.close - 1)), [
+      cost(view.high),
+      cost(view.low),
     ]);
   const spot = picked ? x(+new Date(picked.time)) : null;
   svg.innerHTML = `
-    ${axis.lines}
+    ${axis}
     ${spot === null ? "" : `<rect x="${spot - 1.5}" y="${first}" width="3" height="${end - first}" class="p3"/>`}
-    <g class="${fresh ? "ahead" : ""}">${ahead}${view.time > m.at ? outline.map(one => `<path d="M${one}" class="outline"/>`).join("") : ""}</g>
+    <g class="${fresh ? "ahead" : ""}">${ahead}</g>
+    ${view.time > m.at ? `<g class="scale">${outline.map(one => `<path d="M${one}" class="outline"/>`).join("")}</g>` : ""}
     <g class="${fresh ? "night" : ""}">${real}</g>
-    ${bought}
+    <g class="scale">${bought}</g>
     <line x1="0" x2="${right}" y1="${zero}" y2="${zero}" class="zero"/>
-    ${line(split, "made")}${open - split > 12 ? line(open, "open") : ""}
-    ${data.tick ? `<circle cx="${x(last[0])}" cy="${m.exact(last[1])}" r="6" class="now"/>` : ""}
-    ${done ? `<circle cx="${m.columns * cell}" cy="${m.exact(data.result)}" r="6" class="result"/>` : ""}
-    ${axis.tags}
-    ${words(8, m.height - 8, moment(data.start))}
-    ${words(open + 6, m.height - 8, clock(data.opening))}
-    ${words(right, m.height - 8, clock(data.closing), 'text-anchor="end"')}`;
+    <g class="scale"><line x1="${open}" x2="${open}" y1="${first}" y2="${end}" class="grid"/>${words(open, m.height - 8, clock(data.opening), 'text-anchor="middle"')}</g>
+    ${settings.chart !== "blocks" && (done || data.tick) ? `<circle cx="${x(last[0])}" cy="${m.exact(last[1])}" r="6" class="now"/>` : ""}
+    ${words(0, m.height - 8, moment(data.start))}
+    ${words(right, m.height - 8, isToday(data.day) ? `Tonight ${clock(close)}` : moment(close), 'text-anchor="end"')}`;
   svg.setAttribute(
     "aria-label",
     `${data.name} since the last close at ${price(data, 0)}. Likely close ${price(data, view.low)} to ${price(data, view.high)}. The chance of a higher close is ${Math.round(100 * view.chance)}%.${done ? ` It closed at ${price(data, data.result)}.` : ""}`,

@@ -86,7 +86,7 @@ function drawSpan() {
     height = Math.max(200, svg.clientHeight),
     small = width < 600,
     cell = small ? 6 : width < 1200 ? 8 : 10,
-    columns = Math.floor((width - (small ? 68 : 92)) / cell),
+    columns = Math.floor((width - (small ? 56 : 64)) / cell),
     { at, price: prices, time, days } = joined,
     value = u => between(at, prices, u),
     u = column => span.from + ((span.to - span.from) * column) / columns;
@@ -122,17 +122,18 @@ function drawSpan() {
   }
   const when = one => between(at, time, one),
     count = small ? 3 : 6,
-    label = one =>
+    named = one =>
       span.to - span.from > 2 ? short(days[Math.min(days.length - 1, Math.floor(one))]).replace(/^\w+ /, "") : moment(when(one)),
-    marks = Array.from({ length: count }, (_, i) => {
-      const x = (right * (i + 0.12)) / count;
-      return `<line x1="${x}" x2="${x}" y1="0" y2="${height - FOOT + 8}" class="grid"/>${words(x + 5, height - 8, label(span.from + ((span.to - span.from) * x) / right))}`;
-    }),
-    axis = drawAxis(right, y, low, high, write, [{ price: last, name: change < 0 ? "fell" : "rose" }]);
-  svg.innerHTML = `${axis.lines}${marks.join("")}<g>${picture}</g>
-    <line x1="0" x2="${right}" y1="${y(first)}" y2="${y(first)}" class="zero"/>${axis.tags}`;
+    marks = Array.from({ length: count - 1 }, (_, i) => {
+      const share = (i + 1) / count,
+        x = right * share;
+      return `<line x1="${x}" x2="${x}" y1="${TOP - 8}" y2="${height - FOOT + 8}" class="grid"/>${words(x, height - 8, named(span.from + (span.to - span.from) * share), 'text-anchor="middle"')}`;
+    });
+  svg.innerHTML = `${drawAxis(width, right, y, low, high, write, [high, low])}<g class="scale">${marks.join("")}</g>${picture}
+    <line x1="0" x2="${right}" y1="${y(first)}" y2="${y(first)}" class="zero"/>
+    ${words(0, height - 8, named(span.from))}${words(right, height - 8, named(span.to), 'text-anchor="end"')}`;
   svg.setAttribute("aria-label", `${data.name}, ${signed(change)} from ${moment(when(span.from))} to ${moment(when(span.to))}`);
-  $("own").hidden = $("top-story").hidden = true;
+  drawOwn();
   scale = { wide: columns * cell, when, value, write, first };
 
   drawNow(write(last), change, last - first, "");
@@ -151,17 +152,14 @@ function drawSpans() {
 }
 
 /** Read the price under the finger or pointer. */
-function scrub(x, y) {
+function scrub(x) {
   const area = $("plot").getBoundingClientRect(),
     share = Math.min(1, Math.max(0, (x - area.left) / scale.wide)),
     one = span.from + share * (span.to - span.from),
     value = scale.value(one),
     box = $("tip");
   box.replaceChildren(document.createTextNode(`${short(new Date(scale.when(one)).toISOString().slice(0, 10))}, ${clock(scale.when(one))}`), make("b", `${scale.write(value)}  ${signed(100 * (value / scale.first - 1))}`));
-  box.hidden = $("cross").hidden = false;
-  $("cross").style.left = `${share * scale.wide - 1}px`;
-  box.style.left = `${share > 0.5 ? share * scale.wide - box.offsetWidth - 16 : share * scale.wide + 16}px`;
-  box.style.top = `${Math.max(8, Math.min(y - area.top - box.offsetHeight - 24, area.height - box.offsetHeight - 8))}px`;
+  place(share * scale.wide);
 }
 
 const fingers = new Map();
@@ -177,7 +175,8 @@ function pinch() {
 }
 
 $("plot").onpointerdown = event => {
-  if (!data || playing) return;
+  if (playing) return stop();
+  if (!data) return;
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   $("plot").setPointerCapture(event.pointerId);
   if (fingers.size === 2) {
@@ -200,7 +199,7 @@ $("plot").onpointermove = event => {
     gap = now;
   } else if (span && before && event.pointerType === "mouse") {
     pan((before.x - event.clientX) / scale.wide);
-    scrub(event.clientX, event.clientY);
+    scrub(event.clientX);
   }
   else move(event);
 };
@@ -210,7 +209,7 @@ $("plot").onpointerup = $("plot").onpointercancel = event => {
 };
 /** Show the values under one finger in the view of a day or in a longer one. */
 function move(event) {
-  if (span) scrub(event.clientX, event.clientY);
+  if (span) scrub(event.clientX);
   else point(event);
 }
 $("plot").addEventListener(
