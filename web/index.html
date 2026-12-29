@@ -40,20 +40,21 @@
   <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
 
   <aside>
-    <a href="#" aria-label="Hide details">×</a>
     <section id="news" tabindex="-1" aria-label="News">
       <div id="book"></div>
       <p><button id="turn-back" aria-label="Page before">‹</button><span id="page" role="status"></span><button id="turn" aria-label="Next page">›</button></p>
     </section>
     <section id="record" tabindex="-1" aria-labelledby="h-record">
       <h2 id="h-record">Track record</h2>
+      <p id="rate" class="large"></p>
       <p id="hits"></p>
-      <p><a href="#proof">Tests</a></p>
+      <div id="strip" class="strip" aria-hidden="true"></div>
+      <a class="next" href="#proof">How it was tested</a>
       <ul id="sessions"></ul>
     </section>
     <section id="practice" tabindex="-1" aria-labelledby="h-practice">
       <h2 id="h-practice">Play money</h2>
-      <p id="total"></p>
+      <p id="total" class="large"></p>
       <p id="gained"></p>
       <svg id="curve" role="img"></svg>
       <ul id="held"></ul>
@@ -69,7 +70,10 @@
       </dialog>
     </section>
     <section id="markets" tabindex="-1" aria-labelledby="h-markets">
-      <h2 id="h-markets">Markets</h2>
+      <h2 id="h-markets"></h2>
+      <p id="rising" class="large"></p>
+      <p id="since"></p>
+      <div id="signs" class="strip" aria-hidden="true"></div>
       <ul id="others"></ul>
     </section>
     <section id="proof" tabindex="-1" aria-labelledby="h-proof">

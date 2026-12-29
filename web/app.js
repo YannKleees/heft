@@ -224,6 +224,13 @@ function drawStatus() {
         : next;
 }
 
+/** Draw one block for each result. */
+function strip(id, looks) {
+  if ($(id).dataset.looks === looks.join()) return;
+  $(id).dataset.looks = looks.join();
+  $(id).replaceChildren(...looks.map(look => make("i", "", look)));
+}
+
 /** List all stocks and markets with price and change. The lines stay when only prices change, so that they can be tapped at any time. */
 function drawMarkets() {
   const own = data.price.map(one => one[1]),
@@ -241,13 +248,18 @@ function drawMarkets() {
         row.append(make("b", name), make("span"), make("b"), make("small", asset ?? ""), make("small"));
         if (asset)
           row.onclick = () => {
-            $("markets").focus();
             change(asset);
+            location.hash = "";
           };
         line.append(row);
         return line;
       }),
     );
+  const up = rows.filter(name => all[name].at(-1) > 0).length;
+  say("h-markets", data.day === past.coming ? "Markets" : `Markets, ${label(data.day)}`);
+  say("rising", `${up} of ${rows.length}`);
+  say("since", data.day === past.coming ? "are up since the last close." : "were up at the close.");
+  strip("signs", rows.map((_, i) => (i < up ? "up" : "down")));
   rows.forEach((name, i) => {
     const row = lines.children[i].firstChild,
       [, line, cost, , move] = row.children,
@@ -364,12 +376,12 @@ function drawNews() {
 
 /** List the past sessions, the latest first. The one on screen is marked. */
 function drawRecord() {
-  const hits = past.sessions.filter(inside).length;
-  $("hits").textContent = past.sessions.length
-    ? `${hits} of ${past.sessions.length} closes inside, ${Math.round((100 * hits) / past.sessions.length)}%`
-    : "No finished sessions yet.";
-  $("hits").title =
-    "The target is 80%. The block is the real close, hollow when it missed. A dot marks forecasts written down before the opening.";
+  const hits = past.sessions.filter(inside).length,
+    replays = past.sessions.filter(row => !row.live).length;
+  say("rate", past.sessions.length ? `${Math.round((100 * hits) / past.sessions.length)}%` : "");
+  say("hits", past.sessions.length ? `${hits} of ${past.sessions.length} closes landed in the pink. The goal is 80%. ${replays === past.sessions.length ? "All" : replays} are replays of past days.` : "No finished sessions yet.");
+  $("strip").title = "One block for each day, hollow when the close missed the range.";
+  strip("strip", past.sessions.map(row => (inside(row) ? "" : "missed")));
   const list = `${past.asset} ${past.coming} ${past.sessions.length}`;
   if (listed !== list) {
     // A few very large days would make all other lines tiny, so they end at the border.
@@ -388,6 +400,7 @@ function drawRecord() {
           button.onclick = () => {
             span = null;
             load(data.asset, row.day);
+            location.hash = "";
           };
           line.append(button);
           return line;
@@ -398,11 +411,10 @@ function drawRecord() {
   }
   document.querySelectorAll("#sessions button").forEach(one => {
     one.ariaCurrent = one.dataset.day === data.day;
-    if (one.dataset.day === data.day) one.scrollIntoView({ block: "nearest" });
   });
 }
 
-/** The address says which drawer is open, CSS shows it. */
+/** The address says which page is open, CSS shows it. */
 function mark() {
   const words = [...document.querySelectorAll("nav a")],
     before = words.find(one => one.ariaExpanded === "true");
@@ -517,7 +529,7 @@ function proveStocks() {
     ([size, one]) =>
       `<tr><td>${size[0].toUpperCase()}${size.slice(1)}</td><td>${count(one["stock days"])}</td><td>${percent(one.inside)}</td></tr>`,
   );
-  return `<p>${percent(now.Heft.inside)} inside in 2026, target 80%</p>
+  return `<p class="large">${percent(now.Heft.inside)}</p><p>of closes were inside in 2026. The goal is 80%.</p>
     ${compare(now, `${count(now["stock days"])} stock days`, names)}
     <details><summary>2010 to 2023</summary>${compare(before, `${count(before["stock days"])} stock days`, names)}<p>Heft won for ${beaten[strong]} of ${before.stocks} companies against the best simple rule and for ${beaten["recent price swings"]} against recent swings alone.</p></details>
     <details><summary>Large overnight moves</summary><table><tr><th>Times a usual day</th><th>stock days</th><th>inside</th></tr>${sizes.join("")}</table><p>After a large fall the price fell further on ${percent(before["fell further after a large fall overnight"])} of days, so about a coin flip.</p></details>
@@ -537,7 +549,7 @@ function proveIndex() {
       "recent price swings": "Recent swings",
     };
   const table = scores => compare(scores, `${scores.sessions.toLocaleString("en")} sessions`, names);
-  return `<p>${percent(range["2026"].Heft.inside)} inside in 2026, target 80%</p>
+  return `<p class="large">${percent(range["2026"].Heft.inside)}</p><p>of closes were inside in 2026. The goal is 80%.</p>
     ${table(range["2026"])}
     <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}<p>Misses are as frequent as promised (Kupiec test, p = ${range["2010 to 2020"]["coverage tests"]["as frequent as promised"].toFixed(2)}) and do not follow each other (Christoffersen test, p = ${range["2010 to 2020"]["coverage tests"].independent.toFixed(2)}).</p></details>
     <details><summary>During the session</summary>${byHour(during)}<p>${during.sessions} sessions of 2026.</p></details>
