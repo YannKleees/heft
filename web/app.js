@@ -660,6 +660,18 @@ $("kind").onclick = () => {
   if (data) paint();
 };
 drawKind();
+/** Switch between light and dark. */
+function dress(look) {
+  document.documentElement.dataset.look = look;
+  $("theme").ariaPressed = look === "dark";
+  $("look").textContent = look === "dark" ? "Light" : "Dark";
+  document.querySelectorAll('img[src^="logo.svg"]').forEach(one => (one.src = look === "dark" ? "logo.svg#dark" : "logo.svg"));
+}
+$("theme").onclick = $("look").onclick = () => {
+  dress(document.documentElement.dataset.look === "dark" ? "light" : "dark");
+  memory.set("look", document.documentElement.dataset.look);
+};
+dress(document.documentElement.dataset.look ?? "light");
 mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));
 new ResizeObserver(() => data && drawNews()).observe($("book"));

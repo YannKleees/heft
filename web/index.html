@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Is this move normal for my stock? Heft</title>
   <meta name="description" content="Pick a stock and see whether its move since the last close is normal, and where it will probably close today.">
+  <script>
+    try {
+      document.documentElement.dataset.look = localStorage.getItem("look") ?? "light";
+    } catch {}
+  </script>
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script src="chart.js" defer></script>
@@ -24,6 +29,7 @@
     <img id="mark" src="logo.svg" alt="" width="28" height="28">
     <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
     <button id="replay" aria-label="Replay" title="Replay the day in ten seconds"></button>
+    <button id="theme" aria-label="Dark mode" title="Light or dark"></button>
     <p id="when" role="status">Loading prices and news</p>
   </header>
 
@@ -49,8 +55,30 @@
       <ul id="sessions"></ul>
     </section>
     <section id="practice" tabindex="-1" aria-labelledby="h-practice">
-      <h2 id="h-practice">Practice</h2>
-      <div id="account"></div>
+      <h2 id="h-practice">Practice account</h2>
+      <div id="account">
+        <p id="total"></p>
+        <p id="gained"></p>
+        <svg id="curve" role="img"></svg>
+        <p id="tonight"></p>
+      </div>
+      <div id="ticket">
+        <div id="sides" role="group" aria-label="Order"><button value="buy">Buy</button><button value="sell">Sell</button></div>
+        <p id="stock"><span class="pick"><span id="which-name" aria-hidden="true"></span><select id="which" aria-label="Stock to trade"></select></span><span id="cost"></span></p>
+        <label id="entry"><span id="sum-sign"></span><input id="sum" inputmode="decimal" autocomplete="off" maxlength="10" aria-label="Amount"></label>
+        <div id="steps"><button></button><button></button><button></button><button></button></div>
+        <dl><dt>Shares</dt><dd id="shares"></dd><dt id="later-name"></dt><dd id="later"></dd></dl>
+        <button id="trade"></button>
+        <p id="done" role="status"></p>
+      </div>
+      <div id="rest">
+        <div id="meter"><i></i></div>
+        <p id="split"><span>Invested <b id="invested"></b></span><span>Free <b id="free"></b></span></p>
+        <ul id="held"></ul>
+        <h3 id="h-orders" hidden>Orders</h3>
+        <ul id="orders"></ul>
+        <p id="more"><button id="currency"></button><button id="look"></button><button id="reset">Reset</button></p>
+      </div>
     </section>
     <section id="markets" tabindex="-1" aria-labelledby="h-markets">
       <h2 id="h-markets">Markets</h2>

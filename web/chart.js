@@ -244,7 +244,7 @@ function drawChart(svg, data, view, picked, fresh) {
     entry = held ? 100 * (held.paid / held.shares / data.close - 1) : null,
     bought =
       held && seen(entry)
-        ? `<line x1="${split}" x2="${m.columns * cell}" y1="${m.exact(entry)}" y2="${m.exact(entry)}" class="bought"/>${words(m.columns * cell - 6, m.exact(entry) - 7, `Bought ${price(data, entry)}`, 'text-anchor="end" class="bought-name"')}`
+        ? `<line x1="${split}" x2="${m.columns * cell}" y1="${m.exact(entry)}" y2="${m.exact(entry)}" class="bought"/>${Math.abs(m.exact(entry) - m.exact(m.known.at(-1)[1])) < 16 ? "" : words(m.columns * cell - 6, m.exact(entry) - 7, `Bought ${price(data, entry)}`, 'text-anchor="end" class="bought-name"')}`
         : "";
   const cost = move => data.close * (1 + move / 100),
     where = one => m.exact(100 * (one / data.close - 1)),
