@@ -2,13 +2,15 @@
 
 # Heft
 
-Is this move normal for my stock? Pick one of 12 large US stocks or the Nasdaq 100 and enter an amount. Heft says whether the move is normal and where the price will probably close, also in money.
+Is this move normal for my stock? Pick one of 12 large US stocks or the Nasdaq 100 and enter an amount. Heft says whether the move is normal, where the price will probably close and how likely it is to close above any price. It also adds the risk of all your stocks up.
 
 On 27 December 2026 it said: "Nvidia is up 0.1%. That is normal. €500 becomes €485 to €517 on 8 of 10 days."
 
-**[Open the live demo](https://yannkleees-heft.static.hf.space)**, nothing to install. Press play to watch a finished session in ten seconds, for example [Nvidia on 23 November](https://yannkleees-heft.static.hf.space/?stock=NVDA&day=2026-11-23). News opens as a newspaper, and the "?" button explains every part.
+**[Open the live demo](https://yannkleees-heft.static.hf.space)**, nothing to install. Press Replay to watch a finished session in ten seconds, for example [Nvidia on 23 November](https://yannkleees-heft.static.hf.space/?stock=NVDA&day=2026-11-23). Touch the blue area to see the chance of a price.
 
-![Nvidia before the session of 28 December 2026: the answer, the amount and one chart with the price and the range for the close](figures/dashboard.png)
+![Nvidia on 29 December 2026: the price, whether the move is normal and one chart with the range for the close](figures/dashboard.png)
+
+![On a phone: the chance of a price, a portfolio, all markets with the unusual moves first, the news as a newspaper and the settings](figures/phone.png)
 
 The stocks are Nvidia, Apple, Microsoft, Amazon, Alphabet, Meta, Tesla, AMD, Intel, Micron, Coinbase and Robinhood.
 
@@ -33,7 +35,9 @@ These studies show the problem, not that Heft solves it. Heft is made for privat
 3. **After a very large night the range still held 81%,** because Heft widens it.
 4. **The direction is a coin flip.** After a large overnight fall, stocks fell further on 48% of days.
 5. **News explains, it does not predict.** On 11,186 tested stock days with news, headlines improved nothing. Heft still shows them, with the price move after each story.
-6. **It does not make money.** In a simulation, trading the index on Heft lost to simply holding.
+6. **The range works for a whole portfolio.** With one number for how much stocks move together, 78% of closes of random portfolios landed inside in 2026. Adding the single ranges up gives 84 to 93%, which is too wide.
+7. **The chances hold.** When Heft said 30%, it happened on 28.6% of stock days in 2026.
+8. **It does not make money.** In a simulation, trading the index on Heft lost to simply holding.
 
 ## Run it
 
@@ -68,7 +72,9 @@ python rebuild.py              # makes the saved sessions from all raw sources, 
 | `heft/market.py`, `forecast.py` | Trading calendar and the arithmetic of the forecast |
 | `heft/sessions.py` | Makes, stores and checks the forecasts |
 | `app.py`, `daily.py` | Start the dashboard, write down the forecasts of the day |
-| `web/paper.js`, `web/hint.js` | The news as a newspaper, the arrows behind the "?" button |
+| `heft/pick.py` | Lets a small language model pick the top story |
+| `web/chart.js`, `span.js` | The chart, zoom and longer times |
+| `web/portfolio.js`, `paper.js`, `settings.js` | Portfolio, newspaper and settings |
 | `export.py`, `web/demo.js` | The demo: saved forecasts, live prices fetched by the browser |
 | `stocks.py`, `evaluate.py`, `trade.py`, `rebuild.py` | Learn and test, simulate trading, make the data |
 | `plots.py` | Draws the charts from the saved results |
@@ -80,10 +86,10 @@ These steps came up again and again in day reports of traders, morning notes and
 | Step | Example | On the screen |
 | --- | --- | --- |
 | What happened overnight? | [Rates analyst](https://www.wallstreetprep.com/knowledge/sales-trading-analyst-day-in-the-life/) | Black blocks, Markets |
-| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | Newspaper with every headline linked, scheduled US data on its last page |
-| How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Pink blocks |
-| What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Two large numbers at the edges of the pink area, and the range in money |
-| What has changed? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Range that follows the live price, first forecast as dashed lines |
+| Which news and data matter today? | [Former pit trader, CME](https://www.cmegroup.com/openmarkets/equity-index/plan-ahead---be-proactive--practical-advice-from-three-decades-o.html) | Top story on the main page, newspaper with every headline linked |
+| How far can it still move? | [Published morning note](https://spotgamma.com/founders-note-for-2023-04-05-0716-am-est/) | Blue blocks |
+| What is my view? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Chance of any price, and the range in money |
+| What has changed? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Range that follows the live price, first forecast as dashed lines when the chart is touched |
 | Was I right? | [Futures broker](https://optimusfutures.com/blog/a-day-in-the-life-of-a-futures-trader/) | Record |
 
 ## How it works
@@ -91,9 +97,10 @@ These steps came up again and again in day reports of traders, morning notes and
 1. **Price.** Contracts on all 13 trade day and night on Hyperliquid. The move since the last close is the middle of the forecast.
 2. **Is it normal?** Before 9:00 in New York the move is compared with all nights since June 2026, later with whole days. If at least 3 of 10 were as large, it is normal, below 1 of 10 unusual.
 3. **Range.** It is learned from the swings of the last day, week and month, the volatility index VXN and the size of the overnight move. This is the HAR model of [Corsi (2009)](https://doi.org/10.1093/jjfinec/nbp001) with two additions. All stocks share one rule, learned from 28 large companies from 2005 to 2023. Coinbase and Robinhood are not among them. The index has its own rule from 2007 to 2020.
-4. **News.** Heft collects headlines from ten feeds every minute and fills gaps from an archive. One language model merges copies of the same story, a second one and a word list judge the tone. For the index the tone shifts the forecast by a small learned weight, for stocks it has none.
+4. **News.** Heft collects headlines from ten feeds every minute and fills gaps from an archive. One language model merges copies of the same story, a second one and a word list judge the tone. For the index the tone shifts the forecast by a small learned weight, for stocks it has none. In the demo a small open model, Qwen3 4B, picks the top story. It can only choose a real headline, because in a first test it invented news when it wrote its own sentences.
 5. **Follow the day.** A new price arrives every two seconds. After 9:00 the range starts at the current price and only counts the hours that are left. The forecast of 9:00 stays as dashed lines and is the one that is scored.
-6. **Write it down.** A [GitHub job](.github/workflows/daily.yml) is set to store the forecasts of all 13 in [`data/live.json`](data/live.json) at 9:00, 30 minutes before every opening. On the first planned day, 28 December 2026, GitHub did not start the job, so that day has no stored forecast. The commit history shows when. A stored forecast is never changed, a late one is not stored.
+6. **Add stocks up.** Two stocks rarely move the same way. With a correlation r, single ranges a combine to the square root of r · sum(a)² + (1 − r) · sum(a²). Heft uses r = 0.31 for all pairs, the mean of 28 companies from 2010 to 2023.
+7. **Write it down.** A [GitHub job](.github/workflows/daily.yml) is set to store the forecasts of all 13 in [`data/live.json`](data/live.json) at 9:00, 30 minutes before every opening. GitHub sometimes does not start it: 28 December 2026 has no stored forecast, and on 29 December the job was started by hand before the opening. The commit history shows when. A stored forecast is never changed, a late one is not stored.
 
 The range comes first because it can be tested and holds. The direction only repeats the night.
 
@@ -141,6 +148,22 @@ After a fall larger than a usual day the price fell further on 48.3% [45.7, 51.4
 ![Penalty at every full hour for Heft and for a range that shrinks evenly](figures/chart-session.png)
 
 **News.** Company headlines in the archive have no clock time, so only news from the day before could be tested. On 11,186 stock days from 2012 to 2020 the tone changed the penalty by -0.0001 [-0.0023, 0.0022]. A wider range after many headlines made it slightly worse, 0.0039 [0.0012, 0.0068].
+
+**A whole portfolio.** Share of closes inside the range for 200 random portfolios of each size with random weights:
+
+| Stocks owned | 2 | 3 | 5 | 8 |
+| --- | --- | --- | --- | --- |
+| 2010 to 2023 | 79.7% | 79.3% | 79.3% | 79.9% |
+| 2026 | 77.8% | 78.0% | 78.0% | 78.5% |
+| 2026, single ranges added up | 84.4% | 87.6% | 90.4% | 92.5% |
+
+The correlation was learned until 2023, so only 2026 is a test of it.
+
+**Chance of a price.** How often the close was above a price on 1,452 stock days of 2026, compared with the chance that Heft gave at the opening:
+
+| Heft says | 90% | 80% | 70% | 60% | 50% | 40% | 30% | 20% | 10% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| It happened | 87.9% | 78.5% | 68.2% | 57.9% | 48.0% | 38.4% | 28.6% | 19.8% | 9.9% |
 
 ## Results for the Nasdaq 100
 
@@ -200,11 +223,12 @@ The crises were chosen afterwards. Dividends and interest are left out. Forecast
 5. **Chosen with hindsight.** The 28 companies are known today as large. A side test on 51 other large companies gave 81%.
 6. **The test during the session** learns the share of each hour from the other months, also later ones.
 7. **The verdict before 9:00** compares an unfinished night with whole nights, so an early move looks too normal.
-8. **Amounts ignore the exchange rate** between the dollar and your currency.
+8. **All amounts are in US dollars.** A change of the exchange rate is not part of the range.
 9. **It misreads headlines.** Irony confuses the tone, and news found by a company's name can mention it only in passing.
-10. **The track record starts as a replay** from what was known at 9:00. Forecasts written down in advance carry a dot.
+10. **The track record starts as a replay** from what was known at 9:00. The page says how many days are replays, and forecasts written down in advance carry a dot.
 11. **It depends on free sources.** Without the news archive a first start fails.
-12. **No user test yet.** We do not know whether Heft changes how people act.
+12. **One correlation for all stocks.** In a crash stocks fall together, and the range of a portfolio gets too narrow. The Nasdaq 100 cannot be added to a portfolio, because that is not tested.
+13. **No user test yet.** We do not know whether Heft changes how people act.
 
 **Possible harm.** Someone could take the range for a promise, or "normal" for "safe", and buy or sell because of it. The page therefore shows every miss and never names a trade.
 
@@ -229,11 +253,12 @@ A broker or bank app could show "Is this move normal?" next to a stock its custo
 | [FNSPID](https://huggingface.co/datasets/Zihan1004/FNSPID) by Dong, Fan and Peng | Headlines until 2020, prices of QQQ until 2020 and of 28 companies until 2023 | CC BY-NC 4.0 |
 | [DistilRoBERTa financial news](https://huggingface.co/mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis) by Manuel Romero, [converted](https://huggingface.co/Xenova/distilroberta-finetuned-financial-news-sentiment-analysis) by Xenova | Tone | Apache 2.0 |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish | Merging stories | MIT |
+| [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) by Qwen, run with [llama.cpp](https://github.com/abetlen/llama-cpp-python) | Top story in the demo | Apache 2.0, MIT |
 | [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu | Font | OFL 1.1 |
 | [Newsreader](https://github.com/productiontype/Newsreader) by Production Type | Font of the newspaper | OFL 1.1 |
 | [StPageFlip](https://github.com/Nodlik/StPageFlip) by Nodlik | Turning pages of the newspaper | MIT |
 
-Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshot, no headlines are stored in this repository.
+Heft skips sites whose robots.txt forbids automated reading. Apart from the screenshots, no headlines are stored in this repository.
 
 Libraries: FastAPI, uvicorn, pandas, PyArrow, NumPy, ONNX Runtime, Tokenizers, model2vec, huggingface_hub, remotezip, pytest.
 

@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
 FIGURES = Path(__file__).parent / "figures"
-INK, SOFT, LINE, GREY, PINK = "#161616", "#5e5c58", "#e0ded9", "#a19e98", "#a3176f"
+INK, SOFT, LINE, GREY, BLUE = "#111114", "#5e5c58", "#e0ded9", "#a19e98", "#0f3df5"
 PAST, LIVE = "2010 to 2023", "2026"
 NAMES = {
     "AAPL": "Apple", "AMD": "AMD", "AMZN": "Amazon", "AVGO": "Broadcom", "BA": "Boeing", "BAC": "Bank of America",
@@ -69,8 +69,8 @@ def saved(res):
         ours = res[time]["Heft"]["penalty"][0]
         for y, name in enumerate(names):
             mean, low, high = (100 * v / ours for v in res[time][name]["penalty saved by Heft"])
-            ax.hlines(y, low, high, color=PINK, lw=2)
-            ax.plot(mean, y, "o", color=PINK, ms=9, mec="white", mew=1.5)
+            ax.hlines(y, low, high, color=BLUE, lw=2)
+            ax.plot(mean, y, "o", color=BLUE, ms=9, mec="white", mew=1.5)
             ax.annotate(f"{mean:.1f}%", (high, y), (10, 0), textcoords="offset points", va="center")
         ax.axvline(0, color=INK, lw=1)
         ax.set(title=time, yticks=range(4), yticklabels=names.values(), ylim=(3.5, -0.5), xlim=(-1, 35))
@@ -90,7 +90,7 @@ def years(res):
     held = {year: 100 * part for year, part in res[PAST]["inside by year"].items()}
     fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
     ax.axhline(80, color=INK, lw=1)
-    ax.plot(held.keys(), held.values(), "-o", color=PINK, lw=2, ms=8, mec="white", mew=1.5)
+    ax.plot(held.keys(), held.values(), "-o", color=BLUE, lw=2, ms=8, mec="white", mew=1.5)
     for year in (min(held, key=held.get), max(held, key=held.get)):
         up = held[year] > 80
         place = (0, 10 if up else -20)
@@ -112,7 +112,7 @@ def nights(res):
     sizes = res[PAST]["by size of the overnight move, 1 is a usual day"]
     fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
     ax.axhline(80, color=INK, lw=1)
-    dots(ax, range(4), [[100 * v for v in one["inside"]] for one in sizes.values()], PINK)
+    dots(ax, range(4), [[100 * v for v in one["inside"]] for one in sizes.values()], BLUE)
     for x, one in enumerate(sizes.values()):
         mean = 100 * one["inside"][0]
         ax.annotate(f"{mean:.0f}%", (x, mean), (12, 0), textcoords="offset points", va="center")
@@ -134,7 +134,7 @@ def session(res):
     """
     hours = {hour: one for hour, one in res["during the session, 2026"].items() if ":" in hour}
     fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
-    for name, label, color, up in (("shrinking evenly", "Shrinking evenly", GREY, 1), ("Heft", "Heft", PINK, -1)):
+    for name, label, color, up in (("shrinking evenly", "Shrinking evenly", GREY, 1), ("Heft", "Heft", BLUE, -1)):
         values = [one[name]["penalty"][0] for one in hours.values()]
         ax.plot(hours.keys(), values, "-o", color=color, lw=2, ms=8, mec="white", mew=1.5)
         side = "left" if up > 0 else "right"
@@ -152,7 +152,7 @@ def companies(res):
     """
     often = sorted(res[PAST]["overnight moves above 3 percent by stock"].items(), key=lambda one: one[1])
     fig, ax = plt.subplots(figsize=(10, 7.6), layout="constrained")
-    bars = ax.barh([NAMES[stock] for stock, _ in often], [100 * part for _, part in often], color=PINK, height=0.62)
+    bars = ax.barh([NAMES[stock] for stock, _ in often], [100 * part for _, part in often], color=BLUE, height=0.62)
     ax.bar_label(bars, fmt="%.1f%%", padding=6, color=INK, fontsize=12)
     ax.set(xlim=(0, 10.5), xticks=[], xlabel="Share of nights with a move of more than 3%, 2010 to 2023")
     ax.spines["bottom"].set_visible(False)
@@ -162,7 +162,7 @@ def companies(res):
     held = sorted(res[PAST]["inside by stock"].items(), key=lambda one: one[1])
     fig, ax = plt.subplots(figsize=(10, 7.6), layout="constrained")
     ax.axvline(80, color=INK, lw=1)
-    ax.plot([100 * part for _, part in held], [NAMES[stock] for stock, _ in held], "o", color=PINK, ms=9)
+    ax.plot([100 * part for _, part in held], [NAMES[stock] for stock, _ in held], "o", color=BLUE, ms=9)
     ax.set(xlim=(70, 90), xlabel="Closes inside the range, 2010 to 2023. The line is the promised 80%.")
     ax.xaxis.set_major_locator(MultipleLocator(5))
     ax.xaxis.set_major_formatter("{x:.0f}%")
@@ -180,7 +180,7 @@ def swings(res):
     """
     swing = res[PAST]["swing in ten groups from calm to wild"]
     fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
-    ax.bar(range(1, 11), swing["real"], color=PINK, width=0.62, label="What happened")
+    ax.bar(range(1, 11), swing["real"], color=BLUE, width=0.62, label="What happened")
     ax.hlines(swing["expected"], [x - 0.42 for x in range(1, 11)], [x + 0.42 for x in range(1, 11)],
               color=INK, lw=2.5, label="What Heft expected")
     ax.set_xticks(range(1, 11), ["1\ncalmest", *range(2, 10), "10\nwildest"])
@@ -221,7 +221,7 @@ def money():
              "Buy and hold": "Buy and hold"}
     earned = [trades[name]["return a year"] for name in names]
     fig, ax = plt.subplots(figsize=(10, 3.4), layout="constrained")
-    bars = ax.barh(list(names.values()), earned, color=[PINK, PINK, GREY], height=0.55)
+    bars = ax.barh(list(names.values()), earned, color=[BLUE, BLUE, GREY], height=0.55)
     ax.bar_label(bars, fmt="%+.1f%%", padding=6, color=INK)
     ax.axvline(0, color=INK, lw=1)
     ax.set(xlim=(-14, 17), xticks=[], xlabel="Return a year in a simulation with the Nasdaq 100, 2008 to 2020")
