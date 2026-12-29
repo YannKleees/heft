@@ -29,7 +29,7 @@ nav [aria-expanded="true"] { border-color: var(--p4); font-weight: 600; }
 #more { position: absolute; right: 20px; top: 2px; width: 44px; height: 44px; }
 #more::before { content: ""; display: block; width: 4px; height: 4px; margin: auto; background: var(--ink); box-shadow: -8px 0 var(--ink), 8px 0 var(--ink); }
 #more.stop::before { width: 16px; height: 16px; background: var(--p4); box-shadow: none; }
-header:has(#day:empty) button, h1:has(#name:empty) { display: none; }
+header:has(#day:empty) :is(button, .pick + .pick), h1:has(#name:empty) { display: none; }
 h1 { display: flex; gap: 12px; font-size: 20px; line-height: 24px; font-weight: 500; white-space: nowrap; }
 .pick { position: relative; display: inline-block; padding: 10px 16px 10px 0; font-weight: 600; }
 .pick + .pick { font-size: 16px; font-weight: 500; }
@@ -41,9 +41,15 @@ h1 { display: flex; gap: 12px; font-size: 20px; line-height: 24px; font-weight: 
 
 #answer { grid-area: 2 / 1 / auto / -1; min-height: 88px; padding: 0 32px; line-height: 24px; white-space: nowrap; }
 body:has(#price:empty) :is(#answer, #spans, #facts) { visibility: hidden; }
+/* While the first prices load, a row of blocks waits in their place. */
+body:has(#price:empty) #plot { background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 6px) center / 100% 4px no-repeat; animation: wait 1s ease-in-out infinite alternate; }
+@keyframes wait { from { opacity: 0.4; } }
 #price { font-size: 56px; line-height: 64px; font-weight: 600; letter-spacing: -0.03em; }
 #change { font-weight: 600; margin-right: 8px; }
-#mood { color: var(--soft); }
+#mood { padding: 10px 0; margin: -10px 0; color: var(--soft); text-decoration: underline dotted 1.5px; text-underline-offset: 5px; }
+#mood:disabled { color: var(--soft); text-decoration: none; }
+#mood:empty { display: none; }
+#why { position: absolute; z-index: 2; max-width: calc(100vw - 40px); padding: 8px 0; background: var(--page); color: var(--soft); font-size: 14px; line-height: 20px; white-space: normal; }
 .up { color: var(--up); } .down { color: var(--down); }
 
 #plot { position: relative; grid-area: 3 / 1; margin: 0 32px; }
@@ -87,10 +93,14 @@ body:has(#price:empty) :is(#answer, #spans, #facts) { visibility: hidden; }
 aside { grid-area: 2 / 1 / 6 / -1; z-index: 3; min-height: 0; background: var(--page); }
 body:has(section:target) :is(#answer, #plot, #spans, #facts) { visibility: hidden; }
 body:has(section:target) #options :is(#kinds, #replay) { display: none; }
-body:has(:is(#practice, #markets):target) #top { margin-bottom: 0; }
-body:has(:is(#practice, #markets):target) :is(h1, #when), body:has(:is(#record, #proof):target) .pick + .pick { display: none; }
-section { height: 100%; overflow: auto; padding: 48px max(32px, calc(50% - 280px)) 32px; }
-:is(#record, #proof) { padding-top: 24px; }
+#title { display: none; padding: 10px 0; margin: 0; line-height: 24px; }
+body:has(:is(#practice, #markets):target) #title { display: block; }
+body:has(:is(#practice, #markets):target) h1, body:has(:is(#record, #proof):target) .pick + .pick, body:has(section:not(#news):target) #when { display: none; }
+body:has(section:not(#news):target) :is(h1, #title) { margin-left: calc(max(32px, 50vw - 280px) - 32px); }
+section:target { animation: appear 0.18s ease-out; }
+@keyframes appear { from { opacity: 0; } }
+section { height: 100%; overflow: auto; padding: 8px max(32px, calc(50% - 280px)) 32px; }
+:is(#record, #proof) { padding-top: 16px; }
 h2 { font-size: 16px; font-weight: 500; line-height: 22px; color: var(--soft); }
 section p { color: var(--soft); }
 .large { font-size: 64px; line-height: 72px; font-weight: 600; letter-spacing: -0.03em; color: var(--ink) !important; }
@@ -102,11 +112,15 @@ section p { color: var(--soft); }
 h3 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
 
 table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+details table { margin: 0 0 16px; }
 details p { padding-bottom: 16px; }
 th, td { font-weight: 500; text-align: left; padding: 8px 0; border-bottom: 1px solid var(--line); }
 th { color: var(--soft); }
-th + th, td + td { text-align: right; }
-summary { cursor: pointer; padding: 12px 0; border-top: 1px solid var(--line); }
+th + th, td + td { padding-left: 16px; text-align: right; }
+summary { display: block; position: relative; cursor: pointer; padding: 14px 0; border-top: 1px solid var(--line); }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; position: absolute; right: 4px; top: calc(50% - 5px); width: 6px; height: 6px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+[open] > summary::after { transform: translateY(3px) rotate(225deg); }
 #record button:hover, #others button:hover { background: var(--back); box-shadow: -12px 0 var(--back), 12px 0 var(--back); }
 
 #practice:target { display: flex; flex-direction: column; }
@@ -243,19 +257,24 @@ aside:has(#news:target) { overflow: hidden; background: var(--back); }
 #others small:last-child { grid-column: 3; text-align: right; font-weight: 600; }
 #others small.up { color: var(--up); } #others small.down { color: var(--down); }
 #others b:nth-of-type(2) { grid-column: 3; grid-row: 1; }
+#others .plain { grid-template-rows: auto; }
+#others .plain :is(b:nth-of-type(2), small:not(:last-child)) { display: none; }
+#others .plain :is(span, small:last-child) { grid-row: 1; }
 #others svg { display: block; width: 100%; height: 28px; overflow: visible; }
 li b { font-weight: 500; text-align: right; }
 .live::before { content: ""; position: absolute; width: 6px; height: 6px; margin-left: -10px; border-radius: 3px; background: var(--p4); }
 .bar { position: relative; height: 12px; }
-.bar::after { content: ""; position: absolute; left: 50%; top: 0; height: 100%; border-left: 1px solid var(--soft); }
+.bar::before { content: ""; position: absolute; left: 50%; top: 0; height: 100%; border-left: 1px solid var(--soft); }
 .bar i { position: absolute; top: 0; height: 100%; border-radius: 2px; }
 .bar .real { top: -2px; width: 6px; height: 16px; margin-left: -3px; background: var(--ink); }
 .bar .missed { background: var(--page); border: 2px solid var(--ink); }
 
 @media (max-width: 800px) {
   body { grid-template-columns: 100%; }
-  section { padding: 20px 20px 24px; }
+  section { padding: 4px 20px 24px; }
   :is(#record, #proof) { padding-top: 12px; }
+  body:has(section:target) :is(h1, #title) { margin-left: 0; }
+  #title { flex: 1; }
   .large { font-size: 56px; line-height: 64px; }
 
   header { padding: 0 20px; }
@@ -268,7 +287,6 @@ li b { font-weight: 500; text-align: right; }
   nav a:last-child { margin: 0 -4px 0 0; }
   h1 { flex: 1; justify-content: space-between; }
   #more { position: relative; right: auto; top: auto; margin-right: -12px; }
-  body:has(:is(#practice, #markets):target) #more { position: absolute; right: 20px; top: 56px; z-index: 4; }
   /* Only what matters: it lies over the page while something loads or fails. */
   #when { position: fixed; z-index: 4; left: 50%; bottom: 84px; transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 2px; background: var(--ink); color: var(--page); white-space: nowrap; }
   #when.idle, #when:empty { display: none; }

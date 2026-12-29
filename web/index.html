@@ -27,6 +27,7 @@
       <nav aria-label="Pages"><a href="#">Today</a><a href="#news">News<span id="fresh"></span></a><a href="#practice">Practice</a><a href="#record">Record</a><a href="#markets">Markets</a></nav>
     </div>
     <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
+    <b id="title"></b>
     <button id="more" aria-label="Chart, look and replay"></button>
     <p id="when" role="status">Loading prices and news</p>
   </header>
@@ -34,7 +35,8 @@
   <div id="answer">
     <p id="verdict" hidden></p>
     <p id="price"></p>
-    <p><span id="change"></span> <span id="mood"></span></p>
+    <p><span id="change"></span> <button id="mood" aria-expanded="false" aria-controls="why"></button></p>
+    <p id="why" hidden></p>
   </div>
 
   <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
@@ -52,8 +54,7 @@
       <a class="next" href="#proof">How it was tested</a>
       <ul id="sessions"></ul>
     </section>
-    <section id="practice" tabindex="-1" aria-labelledby="h-practice">
-      <h2 id="h-practice">Play money</h2>
+    <section id="practice" tabindex="-1" aria-label="Practice">
       <p id="total" class="large"></p>
       <p id="gained"></p>
       <svg id="curve" role="img"></svg>
@@ -69,8 +70,7 @@
         <button id="trade" class="main"></button>
       </dialog>
     </section>
-    <section id="markets" tabindex="-1" aria-labelledby="h-markets">
-      <h2 id="h-markets"></h2>
+    <section id="markets" tabindex="-1" aria-label="Markets">
       <p id="rising" class="large"></p>
       <p id="since"></p>
       <div id="signs" class="strip" aria-hidden="true"></div>
@@ -94,7 +94,7 @@
     <a id="story" target="_blank" rel="noopener noreferrer" title="Top story, picked by an AI model" hidden></a>
   </footer>
 
-  <dialog id="options" aria-label="Chart, look and replay">
+  <dialog id="options" tabindex="-1" autofocus aria-label="Chart, look and replay">
     <p id="kinds" role="group" aria-label="Chart"><span>Chart</span><button value="blocks">Blocks</button><button value="candles">Candles</button><button value="line">Line</button></p>
     <p id="looks" role="group" aria-label="Look"><span>Look</span><button value="light">Light</button><button value="dark">Dark</button></p>
     <button id="replay" class="main">Replay the day</button>

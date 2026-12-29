@@ -124,9 +124,10 @@ function drawNow(text, move, change, mood) {
   say("change", `${change < 0 ? "\u2212" : "+"}${Math.abs(change).toFixed(2)} (${signed(move)})`);
   $("change").className = move < 0 ? "down" : "up";
   say("mood", mood);
+  $("mood").disabled = Boolean(playing);
 }
 
-/** Say whether the move is normal and what the range means in money. */
+/** Say whether the move is normal and what the range means in money. A tap on the word explains it. */
 function drawAnswer(seen) {
   const done = seen.result !== null,
     over = !done && !playing && new Date(seen.closing) < Date.now(),
@@ -141,13 +142,14 @@ function drawAnswer(seen) {
   drawNow(price(seen, move), move, (seen.close * move) / 100, playing ? moment(time) : !sizes.length ? "" : `${verdict[0].toUpperCase()}${verdict.slice(1)}`);
   say("verdict", `${called()} ${done ? "closed" : over ? "was" : "is"} ${way}.${still ? "" : ` That is ${verdict}.`}`);
   const often = Math.min(9, Math.round(10 * share));
-  $("mood").title = still
+  const why = still
     ? "Compared with the last close."
     : share >= 0.1
-      ? `Since the last close. ${often} of 10 ${unit} ${often === 1 ? "moves" : "move"} at least this much.`
+      ? `On ${often} of 10 ${unit}, the price moves at least this much.`
       : share
         ? `Since the last close. Only 1 of ${Math.round(1 / share)} ${unit} moves this much.`
         : `Since the last close. None of the last ${sizes.length} ${unit} moved this much.`;
+  say("why", why);
   const range = over && !travel ? grid.first : view,
     [low, high] = [range.low, range.high].map(edge => money(amount * (1 + edge / 100)));
   say(
@@ -256,7 +258,7 @@ function drawMarkets() {
       }),
     );
   const up = rows.filter(name => all[name].at(-1) > 0).length;
-  say("h-markets", data.day === past.coming ? "Markets" : `Markets, ${label(data.day)}`);
+  if (location.hash === "#markets") say("title", data.day === past.coming ? "Markets" : `Markets, ${label(data.day)}`);
   say("rising", `${up} of ${rows.length}`);
   say("since", data.day === past.coming ? "are up since the last close." : "were up at the close.");
   strip("signs", rows.map((_, i) => (i < up ? "up" : "down")));
@@ -270,6 +272,7 @@ function drawMarkets() {
     line.className = move.className = last < 0 ? "down" : "up";
     cost.textContent = close ? price({ close }, last) : "";
     move.textContent = signed(last);
+    row.className = close ? "" : "plain";
   });
 }
 
@@ -333,6 +336,7 @@ async function replay() {
     to = +new Date(data.closing),
     times = data.price.map(one => +new Date(one[0])),
     moves = data.price.map(one => one[1]);
+  explain(false);
   $("more").ariaLabel = "Stop the replay";
   $("more").className = "stop";
   $("plot").onpointerleave();
@@ -423,6 +427,7 @@ function mark() {
   });
   if (!document.querySelector("section:target")) before?.focus();
   if (location.hash !== "#practice") $("ticket").close();
+  if (location.hash === "#practice") say("title", "Play money");
   if (!data) return;
   if (location.hash === "#practice") {
     drawPractice();
@@ -431,6 +436,7 @@ function mark() {
   if (before?.hash === "#news" && data.day === past.coming) opened = newest();
   drawNews();
   drawRecord();
+  drawMarkets();
 }
 
 /** Put the line under the pointer and the values above it, inside the chart. While it is there the chart also shows its scales. */
@@ -529,7 +535,7 @@ function proveStocks() {
     ([size, one]) =>
       `<tr><td>${size[0].toUpperCase()}${size.slice(1)}</td><td>${count(one["stock days"])}</td><td>${percent(one.inside)}</td></tr>`,
   );
-  return `<p class="large">${percent(now.Heft.inside)}</p><p>of closes were inside in 2026. The goal is 80%.</p>
+  return `<p class="large">${percent(now.Heft.inside)}</p><p>of closes were inside in 2026. The goal is 80%. A lower penalty is better.</p>
     ${compare(now, `${count(now["stock days"])} stock days`, names)}
     <details><summary>2010 to 2023</summary>${compare(before, `${count(before["stock days"])} stock days`, names)}<p>Heft won for ${beaten[strong]} of ${before.stocks} companies against the best simple rule and for ${beaten["recent price swings"]} against recent swings alone.</p></details>
     <details><summary>Large overnight moves</summary><table><tr><th>Times a usual day</th><th>stock days</th><th>inside</th></tr>${sizes.join("")}</table><p>After a large fall the price fell further on ${percent(before["fell further after a large fall overnight"])} of days, so about a coin flip.</p></details>
@@ -549,7 +555,7 @@ function proveIndex() {
       "recent price swings": "Recent swings",
     };
   const table = scores => compare(scores, `${scores.sessions.toLocaleString("en")} sessions`, names);
-  return `<p class="large">${percent(range["2026"].Heft.inside)}</p><p>of closes were inside in 2026. The goal is 80%.</p>
+  return `<p class="large">${percent(range["2026"].Heft.inside)}</p><p>of closes were inside in 2026. The goal is 80%. A lower penalty is better.</p>
     ${table(range["2026"])}
     <details><summary>2010 to 2020</summary>${table(range["2010 to 2020"])}<p>Misses are as frequent as promised (Kupiec test, p = ${range["2010 to 2020"]["coverage tests"]["as frequent as promised"].toFixed(2)}) and do not follow each other (Christoffersen test, p = ${range["2010 to 2020"]["coverage tests"].independent.toFixed(2)}).</p></details>
     <details><summary>During the session</summary>${byHour(during)}<p>${during.sessions} sessions of 2026.</p></details>
@@ -642,6 +648,12 @@ $("date").onchange = () => {
   span = null;
   load(data.asset, $("date").value);
 };
+/** Explain in one sentence what normal means here. */
+function explain(open) {
+  $("why").hidden = !open;
+  $("mood").ariaExpanded = open;
+}
+$("mood").onclick = () => explain($("why").hidden);
 $("more").onclick = () => (playing ? stop() : $("options").showModal());
 $("options").onclick = event => {
   if (event.target === $("options")) $("options").close();
