@@ -203,7 +203,7 @@ def example(res):
     one = res["example"]
     hours, moves = list(one["hours"]), list(one["hours"].values())
     fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
-    ax.vlines(7, one["low"], one["high"], color="#ee96cb", lw=16)
+    ax.vlines(7, one["low"], one["high"], color="#96b4ff", lw=16)
     ax.plot(hours, moves, "-o", color=INK, lw=2, ms=7, mec="white", mew=1.5)
     for value, text in ((one["high"], "upper edge"), (one["close"], "close"), (one["low"], "lower edge")):
         ax.annotate(f"+{value:.0f}% {text}", (7, value), (18, 0), textcoords="offset points", va="center")
