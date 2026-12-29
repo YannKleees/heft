@@ -7,6 +7,7 @@ let names = {},
   picked = null,
   asked = 0,
   listed = null,
+  ranked = null,
   wanted = null,
   live = null,
   heard = Date.now(),
@@ -38,7 +39,6 @@ const memory = {
 
 const settings = {
   chart: memory.get("chart") ?? "blocks",
-  currency: /-US$/i.test(navigator.language) ? "$" : "\u20ac",
 };
 
 const make = (tag, text = "", name = "") =>
@@ -107,7 +107,7 @@ function readAmount(text) {
 /** Write money, small amounts with cents. */
 function money(value, digits = amount < 100 ? 2 : 0) {
   return (
-    settings.currency + Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    "$" + Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits })
   );
 }
 
@@ -233,46 +233,58 @@ function strip(id, looks) {
   $(id).replaceChildren(...looks.map(look => make("i", "", look)));
 }
 
-/** List all stocks and markets with price and change. The lines stay when only prices change, so that they can be tapped at any time. */
+/** Say what kind of move it is: smaller than on 3 of 10 days, on 1 of 10, or rarer. */
+function kind(asset, move) {
+  const [some, few] = past.limits?.[asset]?.[new Date(live?.time ?? data.at) < new Date(data.nine) ? "nights" : "days"] ?? [];
+  return some === undefined ? "" : Math.abs(move) <= some ? "Normal" : Math.abs(move) <= few ? "Larger than usual" : "Unusual";
+}
+
+/** List all stocks and markets, the most unusual first. The order stays while the page is open, so that they can be tapped at any time. */
 function drawMarkets() {
+  if (location.hash !== "#markets") return;
   const own = data.price.map(one => one[1]),
     all = { ...data.others, [data.name]: data.result === null ? [...own, data.tick?.[1] ?? own.at(-1)] : own },
-    order = [...Object.values(names), ...Object.keys(all).filter(name => !Object.values(names).includes(name))],
-    rows = order.filter(name => all[name]?.length),
-    lines = $("others");
+    asset = name => Object.keys(names).find(id => names[id] === name),
+    rare = name => Math.abs(all[name].at(-1)) / (past.limits?.[asset(name)]?.days[1] ?? Infinity);
+  if (ranked?.day !== data.day)
+    ranked = { day: data.day, rows: Object.keys(all).filter(name => all[name]?.length).sort((a, b) => rare(b) - rare(a)) };
+  const { rows } = ranked,
+    lines = $("others"),
+    kinds = rows.map(name => kind(asset(name), all[name].at(-1))),
+    known = kinds.filter(Boolean);
   if ([...lines.children].map(line => line.dataset.name).join() !== rows.join())
     lines.replaceChildren(
       ...rows.map(name => {
-        const asset = Object.keys(names).find(id => names[id] === name),
+        const id = asset(name),
           line = make("li"),
-          row = make(asset ? "button" : "div");
+          row = make(id ? "button" : "div");
         line.dataset.name = name;
-        row.append(make("b", name), make("span"), make("b"), make("small", asset ?? ""), make("small"));
-        if (asset)
+        row.append(make("b", name), make("span"), make("b"), make("small"), make("small"));
+        if (id)
           row.onclick = () => {
-            change(asset);
+            change(id);
             location.hash = "";
           };
         line.append(row);
         return line;
       }),
     );
-  const up = rows.filter(name => all[name].at(-1) > 0).length;
-  if (location.hash === "#markets") say("title", data.day === past.coming ? "Markets" : `Markets, ${label(data.day)}`);
-  say("rising", `${up} of ${rows.length}`);
-  say("since", data.day === past.coming ? "are up since the last close." : "were up at the close.");
-  strip("signs", rows.map((_, i) => (i < up ? "up" : "down")));
+  say("title", data.day === past.coming ? "Markets" : `Markets, ${label(data.day)}`);
+  say("odd", `${known.filter(one => one === "Unusual").length} of ${known.length}`);
+  strip("signs", known.map(one => ({ Normal: "calm", Unusual: "" })[one] ?? "some"));
   rows.forEach((name, i) => {
     const row = lines.children[i].firstChild,
-      [, line, cost, , move] = row.children,
+      [, line, cost, word, move] = row.children,
       last = all[name].at(-1),
-      close = name === data.name ? data.close : data.day === past.coming ? past.closes?.[Object.keys(names).find(id => names[id] === name)] : null;
+      close = name === data.name ? data.close : data.day === past.coming ? past.closes?.[asset(name)] : null;
     row.ariaCurrent = name === data.name;
     line.innerHTML = spark(all[name]);
     line.className = move.className = last < 0 ? "down" : "up";
     cost.textContent = close ? price({ close }, last) : "";
+    word.textContent = kinds[i];
+    word.className = kinds[i] === "Unusual" ? "rare" : "";
     move.textContent = signed(last);
-    row.className = close ? "" : "plain";
+    row.className = close ? "" : kinds[i] ? "half" : "plain";
   });
 }
 
@@ -293,7 +305,7 @@ function draw(fresh = false) {
   drawNews();
   drawRecord();
   drawProof();
-  if (location.hash === "#practice") fetchQuotes();
+  if (location.hash === "#portfolio") fetchQuotes();
 }
 
 /** Put the newest price into the session on screen. Until 9:00 the forecast itself moves with it. */
@@ -320,7 +332,7 @@ function listen() {
     extend();
     paint();
     drawMarkets();
-    drawPractice();
+    drawPortfolio();
   });
   setInterval(() => data && drawStatus(), 1000);
 }
@@ -383,7 +395,7 @@ function drawRecord() {
   const hits = past.sessions.filter(inside).length,
     replays = past.sessions.filter(row => !row.live).length;
   say("rate", past.sessions.length ? `${Math.round((100 * hits) / past.sessions.length)}%` : "");
-  say("hits", past.sessions.length ? `${hits} of ${past.sessions.length} closes landed in the pink. The goal is 80%. ${replays === past.sessions.length ? "All" : replays} are replays of past days.` : "No finished sessions yet.");
+  say("hits", past.sessions.length ? `${hits} of ${past.sessions.length} closes landed inside the range. The goal is 80%. ${replays === past.sessions.length ? "All" : replays} are replays of past days.` : "No finished sessions yet.");
   $("strip").title = "One block for each day, hollow when the close missed the range.";
   strip("strip", past.sessions.map(row => (inside(row) ? "" : "missed")));
   const list = `${past.asset} ${past.coming} ${past.sessions.length}`;
@@ -426,11 +438,12 @@ function mark() {
     one.ariaExpanded = one.hash === (location.hash === "#proof" ? "#record" : location.hash);
   });
   if (!document.querySelector("section:target")) before?.focus();
-  if (location.hash !== "#practice") $("ticket").close();
-  if (location.hash === "#practice") say("title", "Play money");
+  if (location.hash !== "#portfolio") $("ticket").close();
+  if (location.hash === "#portfolio") say("title", "Portfolio");
+  if (location.hash === "#markets") ranked = null;
   if (!data) return;
-  if (location.hash === "#practice") {
-    drawPractice();
+  if (location.hash === "#portfolio") {
+    drawPortfolio();
     fetchQuotes();
   }
   if (before?.hash === "#news" && data.day === past.coming) opened = newest();
@@ -448,6 +461,12 @@ function place(x) {
   box.style.left = `${Math.max(0, Math.min(x - box.offsetWidth / 2, $("plot").clientWidth - box.offsetWidth))}px`;
 }
 
+/** Say how likely the close is above a move, in words that never promise certainty. */
+function odds(move) {
+  const chance = 100 * (1 - between(data.levels.map(part => view.limit(part)), data.levels, move));
+  return chance < 1.5 ? "Under 2%" : chance > 98.5 ? "Over 98%" : `${Math.round(chance)}%`;
+}
+
 /** Read the chart under the pointer. Where the session already has a price, show what the forecast was then. */
 function point(event) {
   if (!grid || playing) return;
@@ -455,7 +474,8 @@ function point(event) {
     x = event.clientX - area.left,
     column = Math.floor(x / grid.cell);
   if (column < 0 || column >= grid.columns) return $("plot").onpointerleave();
-  const time = grid.time(column),
+  const y = Math.max(0, Math.min(1, (event.clientY - area.top - TOP) / (area.height - TOP - FOOT))),
+    time = grid.time(column),
     known = time <= grid.known.at(-1)[0],
     reach = (0.6 * (grid.time(grid.night - 1) - grid.time(0))) / grid.night;
   const times = grid.known.map(one => one[0]),
@@ -469,15 +489,23 @@ function point(event) {
   const box = $("tip");
   box.replaceChildren(document.createTextNode(moment(time)));
   if (known) box.append(make("b", `${price(data, real)}  ${signed(real)}`));
-  else
-    box.append(make("div", `8 of 10: ${price(data, view.limit(0.1, time))} to ${price(data, view.limit(0.9, time))}`));
+  else {
+    // In the forecast the height of the pointer is a price, and the question is how likely the close is above it.
+    const move = grid.high - (grid.high - grid.low) * y;
+    box.replaceChildren(make("b", odds(move)), document.createTextNode(` chance to close above ${price(data, move)}`));
+    $("level").style.top = `${TOP + y * (area.height - TOP - FOOT)}px`;
+  }
+  $("level").hidden = known;
   if (plan) box.append(make("div", plan.title));
   if (near.length) box.append(make("div", near[0].title + (near.length > 1 ? ` and ${near.length - 1} more` : "")));
   place((column + 0.5) * grid.cell - 1);
+  if (known) return;
+  $("cross").hidden = true;
+  $("plot").className = "";
 }
 $("plot").onpointerleave = () => {
   $("plot").className = "";
-  $("tip").hidden = $("cross").hidden = true;
+  $("tip").hidden = $("cross").hidden = $("level").hidden = true;
   if ((!travel && !picked) || playing || span) return;
   picked = travel = null;
   paint();
@@ -520,7 +548,7 @@ function drawProof() {
 
 /** Explain the tests of the rule that all stocks share. */
 function proveStocks() {
-  const { 2026: now, "2010 to 2023": before, "during the session, 2026": during } = past.stocks,
+  const { 2026: now, "2010 to 2023": before, "during the session, 2026": during, portfolio, "chances, 2026": chances } = past.stocks,
     strong = "recent price swings and the overnight move",
     beaten = before["stocks where Heft has a lower penalty"],
     count = number => number.toLocaleString("en"),
@@ -539,6 +567,13 @@ function proveStocks() {
     ${compare(now, `${count(now["stock days"])} stock days`, names)}
     <details><summary>2010 to 2023</summary>${compare(before, `${count(before["stock days"])} stock days`, names)}<p>Heft won for ${beaten[strong]} of ${before.stocks} companies against the best simple rule and for ${beaten["recent price swings"]} against recent swings alone.</p></details>
     <details><summary>Large overnight moves</summary><table><tr><th>Times a usual day</th><th>stock days</th><th>inside</th></tr>${sizes.join("")}</table><p>After a large fall the price fell further on ${percent(before["fell further after a large fall overnight"])} of days, so about a coin flip.</p></details>
+    <details><summary>Chance of a price</summary><table><tr><th>Heft says</th><th>it happened</th></tr>${Object.entries(chances)
+      .reverse()
+      .map(([said, real]) => `<tr><td>${said}%</td><td>${real.toFixed(1)}%</td></tr>`)
+      .join("")}</table><p>Closes above a price on ${count(now["stock days"])} stock days of 2026.</p></details>
+    <details><summary>Portfolio</summary><table><tr><th>Stocks owned</th><th>inside</th><th>single ranges added up</th></tr>${Object.entries(portfolio["2026"])
+      .map(([size, one]) => `<tr><td>${size}</td><td>${percent([one.inside])}</td><td>${percent([one["ranges simply added"]])}</td></tr>`)
+      .join("")}</table><p>200 random portfolios of each size in 2026. How much stocks move together, a correlation of ${portfolio.correlation}, was learned until 2023.</p></details>
     <details><summary>During the session</summary>${byHour(during)}<p>${count(during["stock days"])} stock days of 2026.</p></details>
     <details><summary>How it was tested</summary><p>The penalty counts width and misses, so lower is better. All stocks share one rule that learned until 2023 and never saw 2026.</p><p>${written()} Stock closes are the price of the contract at the close.</p></details>`;
 }
@@ -731,7 +766,6 @@ new ResizeObserver(() => data && drawNews()).observe($("book"));
   names = await ask(source.assets);
   $("asset").replaceChildren(...Object.entries(names).map(([asset, name]) => new Option(name, asset)));
   amount = readAmount(memory.get("amount") ?? "") ?? amount;
-  $("sign").textContent = settings.currency;
   $("amount").onblur();
   const link = new URLSearchParams(location.search),
     linked = link.get("stock")?.toUpperCase(),

@@ -79,6 +79,14 @@ class Sessions:
             df = pd.read_csv(DATA / "stocks_2026.csv").query("stock == @self.asset")
         return {name: sorted(df[column].abs().round(2)) for name, column in (("nights", "9"), ("days", "change"))}
 
+    def limits(self):
+        """
+        Give the sizes from which a move is larger than usual or unusual.
+
+        :return: dict with the moves in percent that 3 of 10 and 1 of 10 nights and days pass
+        """
+        return {name: [sizes[int(share * len(sizes))] for share in (0.7, 0.9)] for name, sizes in self.sizes.items()}
+
     @property
     def line(self):
         """

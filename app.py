@@ -81,7 +81,8 @@ def record(asset: str = NASDAQ):
     :return: dict with the finished sessions, the coming session and the long tests
     """
     closes = {name: one.close_before(one.days()[-1]) for name, one in app.state.sessions.items()}
-    return find(asset).overview() | tests() | {"closes": closes}
+    limits = {name: one.limits() for name, one in app.state.sessions.items()}
+    return find(asset).overview() | tests() | {"closes": closes, "limits": limits}
 
 
 @app.get("/api/session")

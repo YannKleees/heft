@@ -149,6 +149,57 @@ def during(df, rule):
     return out | {"stock days": len(df)}
 
 
+def together(past, recent, rule):
+    """
+    Learn how much stocks move together, and test the range of a whole portfolio with it.
+
+    One number for all pairs is enough: with a correlation r, the ranges a of the single stocks add up to
+    the square root of r * sum(a)^2 + (1 - r) * sum(a^2).
+
+    :param past: sessions until 2023
+    :param recent: sessions of 2026
+    :param rule: learned rule
+    :return: dict with the correlation and the part of closes inside for random portfolios of each size
+    """
+    def table(df):
+        size = forecast.usual(df[KNOWN], rule) * df["part"]
+        df = pd.DataFrame({"date": df.index, "stock": df["stock"], "rest": df["rest"], "size": size})
+        return df.pivot(index="date", columns="stock")
+
+    old, new = table(past[past.index.year >= 2010]), table(recent)
+    pairs = (old["rest"] / old["size"]).clip(-4, 4).corr().to_numpy()
+    share = round(float(pairs[np.triu_indices(len(pairs), 1)].mean()), 2)
+    rng, (low, *_, high) = np.random.default_rng(0), forecast.edges(0, 1, rule)
+    out = {"correlation": share}
+    for name, df in {"2010 to 2023": old, "2026": new}.items():
+        out[name] = {}
+        for count in (2, 3, 5, 8):
+            inside, added = [], []
+            for _ in range(200):
+                own, parts = rng.choice(df["rest"].columns, count, replace=False), rng.dirichlet(np.full(count, 2))
+                rest, size = (df[name][own].dropna() * parts for name in ("rest", "size"))
+                move, size = rest.sum(axis=1), size.loc[rest.index]
+                whole = size.sum(axis=1)
+                width = np.sqrt(share * whole**2 + (1 - share) * (size**2).sum(axis=1))
+                inside.append(move.between(low * width, high * width).mean())
+                added.append(move.between(low * whole, high * whole).mean())
+            out[name][count] = {"inside": round(np.mean(inside), 3), "ranges simply added": round(np.mean(added), 3)}
+    return out
+
+
+def chances(recent, rule):
+    """
+    Compare the promised chance of a close above a price with how often it happened in 2026.
+
+    :param recent: sessions of 2026
+    :param rule: learned rule
+    :return: dict with the real part of days for each promised chance in percent
+    """
+    moves = recent["rest"] / (forecast.usual(recent[KNOWN], rule) * recent["part"])
+    levels = {chance: np.interp(1 - chance / 100, rule["levels"], rule["shape"]) for chance in range(90, 0, -10)}
+    return {chance: round(100 * float((moves > level).mean()), 1) for chance, level in levels.items()}
+
+
 def news(past, hours):
     """
     Test whether headlines about a company, published by the day before, improve its forecast.
@@ -211,7 +262,8 @@ def main():
     rule = evaluate.learn(past, hours)
     res = {
         "2010 to 2023": summary(pd.concat(tests)), "2026": summary(compare(past, recent, rule)),
-        "during the session, 2026": during(recent, rule), "news": news(past, hours),
+        "during the session, 2026": during(recent, rule), "portfolio": together(past, recent, rule),
+        "chances, 2026": chances(recent, rule), "news": news(past, hours),
         "example": example(recent, rule),
         "sessions from": f"{recent.index[0]:%Y-%m-%d}", "sessions until": f"{recent.index[-1]:%Y-%m-%d}",
     }

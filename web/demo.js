@@ -56,7 +56,7 @@ const source = (() => {
     });
     contracts = shared.contracts;
     saved[asset] = { sessions: own.sessions, name: shared.assets[asset], exported: shared.exported, others };
-    return { ...own.record, tests: shared.tests, trades: shared.trades, stocks: shared.stocks, closes: shared.closes };
+    return { ...own.record, tests: shared.tests, trades: shared.trades, stocks: shared.stocks, closes: shared.closes, limits: shared.limits };
   }
 
   /** Show a saved session. The coming one continues with prices from after the export. */

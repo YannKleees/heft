@@ -575,6 +575,56 @@
     },
     "stock days": 1428
   },
+  "portfolio": {
+    "correlation": 0.31,
+    "2010 to 2023": {
+      "2": {
+        "inside": 0.797,
+        "ranges simply added": 0.861
+      },
+      "3": {
+        "inside": 0.793,
+        "ranges simply added": 0.882
+      },
+      "5": {
+        "inside": 0.793,
+        "ranges simply added": 0.911
+      },
+      "8": {
+        "inside": 0.799,
+        "ranges simply added": 0.932
+      }
+    },
+    "2026": {
+      "2": {
+        "inside": 0.778,
+        "ranges simply added": 0.844
+      },
+      "3": {
+        "inside": 0.78,
+        "ranges simply added": 0.876
+      },
+      "5": {
+        "inside": 0.78,
+        "ranges simply added": 0.904
+      },
+      "8": {
+        "inside": 0.785,
+        "ranges simply added": 0.925
+      }
+    }
+  },
+  "chances, 2026": {
+    "90": 87.9,
+    "80": 78.5,
+    "70": 68.2,
+    "60": 57.9,
+    "50": 48.0,
+    "40": 38.4,
+    "30": 28.6,
+    "20": 19.8,
+    "10": 9.9
+  },
   "news": {
     "stock days with news": 12119,
     "tested": 11186,

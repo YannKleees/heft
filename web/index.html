@@ -18,13 +18,13 @@
   <script src="paper.js" defer></script>
   <script src="app.js" defer></script>
   <script src="span.js" defer></script>
-  <script src="practice.js" defer></script>
+  <script src="portfolio.js" defer></script>
 </head>
 <body>
   <header>
     <div id="top">
       <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
-      <nav aria-label="Pages"><a href="#">Today</a><a href="#news">News<span id="fresh"></span></a><a href="#practice">Practice</a><a href="#record">Record</a><a href="#markets">Markets</a></nav>
+      <nav aria-label="Pages"><a href="#">Today</a><a href="#news">News<span id="fresh"></span></a><a href="#portfolio">Portfolio</a><a href="#record">Record</a><a href="#markets">Markets</a></nav>
     </div>
     <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
     <b id="title"></b>
@@ -39,7 +39,7 @@
     <p id="why" hidden></p>
   </div>
 
-  <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
+  <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><div id="level" hidden></div><p id="tip" hidden></p></main>
 
   <aside>
     <section id="news" tabindex="-1" aria-label="News">
@@ -54,25 +54,25 @@
       <a class="next" href="#proof">How it was tested</a>
       <ul id="sessions"></ul>
     </section>
-    <section id="practice" tabindex="-1" aria-label="Practice">
+    <section id="portfolio" tabindex="-1" aria-label="Portfolio">
       <p id="total" class="large"></p>
       <p id="gained"></p>
       <svg id="curve" role="img"></svg>
-      <ul id="held"></ul>
-      <button id="buy" class="main">Buy</button>
-      <button id="reset">Start again</button>
-      <p id="done" role="status"></p>
+      <p id="spread"></p>
+      <ul id="owned"></ul>
+      <button id="add" class="main">Add a stock</button>
+      <button id="example" class="quiet">Show an example</button>
       <dialog id="ticket" aria-labelledby="which-name">
-        <p id="stock"><span class="pick"><span id="which-name"></span><select id="which" aria-label="Stock to buy"></select></span></p>
-        <label id="entry"><span id="sum-sign"></span><input id="sum" inputmode="decimal" autocomplete="off" maxlength="10" aria-label="Amount"></label>
-        <input id="share" type="range" min="0" max="100" aria-label="Part of the money">
+        <p id="stock"><span class="pick"><span id="which-name"></span><select id="which" aria-label="Stock"></select></span></p>
+        <label id="entry"><input id="count" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="0" aria-label="Number of shares"><span>shares</span></label>
         <p id="later"></p>
-        <button id="trade" class="main"></button>
+        <button id="save" class="main">Save</button>
+        <button id="remove" class="quiet">Remove</button>
       </dialog>
     </section>
     <section id="markets" tabindex="-1" aria-label="Markets">
-      <p id="rising" class="large"></p>
-      <p id="since"></p>
+      <p id="odd" class="large"></p>
+      <p>moves are unusual.</p>
       <div id="signs" class="strip" aria-hidden="true"></div>
       <ul id="others"></ul>
     </section>
@@ -89,8 +89,8 @@
   </div>
 
   <footer id="facts">
-    <p id="stake"><label><span id="sign"></span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span></p>
-    <a id="own" href="#practice" hidden></a>
+    <p id="stake"><label>$<input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span></p>
+    <a id="own" href="#portfolio" hidden></a>
     <a id="story" target="_blank" rel="noopener noreferrer" title="Top story, picked by an AI model" hidden></a>
   </footer>
 

@@ -317,6 +317,25 @@ def test_published_stock_numbers_match_the_saved_sessions():
     assert saved["2010 to 2023"]["stocks"] == len(stocks.COMPANIES)
 
 
+def test_portfolio_range_was_tested_and_beats_adding_up():
+    saved = json.loads(stocks.OUT.read_text())["portfolio"]
+    assert 0 < saved["correlation"] < 1
+    for count in ("2", "3", "5", "8"):
+        one = saved["2026"][count]
+        assert abs(one["inside"] - 0.8) < 0.03 < one["ranges simply added"] - 0.8
+
+
+def test_promised_chances_happened():
+    for said, real in json.loads(stocks.OUT.read_text())["chances, 2026"].items():
+        assert abs(int(said) - real) < 3
+
+
+def test_one_of_ten_moves_is_unusual(sessions):
+    some, few = sessions.limits()["days"]
+    sizes = sessions.sizes["days"]
+    assert some < few and abs(sum(size > few for size in sizes) / len(sizes) - 0.1) < 0.02
+
+
 def test_whole_days_are_drawn_for_stocks():
     days = pd.date_range("2026-01-01", periods=50).repeat(20)
     together = pd.Series(np.random.default_rng(0).normal(size=50).repeat(20), days)

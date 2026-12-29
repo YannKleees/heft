@@ -50,7 +50,8 @@ def main():
     }
     names = {asset: one.name for asset, one in every.items()}
     closes = {asset: one.close_before(one.days()[-1]) for asset, one in every.items()}
-    save("record", {"exported": exported, "assets": names, "closes": closes, "contracts": contracts} | tests())
+    limits = {asset: one.limits() for asset, one in every.items()}
+    save("record", {"exported": exported, "assets": names, "closes": closes, "limits": limits, "contracts": contracts} | tests())
     print(f"Saved {len(every)} files with {len(markets)} sessions in {SITE}")
 
 

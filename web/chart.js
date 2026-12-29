@@ -229,14 +229,6 @@ function drawChart(svg, data, view, picked, fresh) {
           },
     zero = m.exact(0),
     open = x(+new Date(data.opening));
-  const seen = move => m.exact(move) > first && m.exact(move) < end;
-  // The price at which the practice money went in.
-  const held = !done && data.day === past.coming ? account.held[data.asset] : null,
-    entry = held ? 100 * (held.paid / held.shares / data.close - 1) : null,
-    bought =
-      held && seen(entry)
-        ? `<line x1="${split}" x2="${m.columns * cell}" y1="${m.exact(entry)}" y2="${m.exact(entry)}" class="bought"/>${Math.abs(m.exact(entry) - m.exact(m.known.at(-1)[1])) < 16 ? "" : words(m.columns * cell - 6, m.exact(entry) - 7, `Bought ${price(data, entry)}`, 'text-anchor="end" class="bought-name"')}`
-        : "";
   const cost = move => data.close * (1 + move / 100),
     where = one => m.exact(100 * (one / data.close - 1)),
     last = done ? [close, data.result] : m.known.at(-1),
@@ -251,7 +243,6 @@ function drawChart(svg, data, view, picked, fresh) {
     <g class="${fresh ? "ahead" : ""}">${ahead}</g>
     ${view.time > m.at ? `<g class="scale">${outline.map(one => `<path d="M${one}" class="outline"/>`).join("")}</g>` : ""}
     <g class="${fresh ? "night" : ""}">${real}</g>
-    <g class="scale">${bought}</g>
     <line x1="0" x2="${right}" y1="${zero}" y2="${zero}" class="zero"/>
     <g class="scale"><line x1="${open}" x2="${open}" y1="${first}" y2="${end}" class="grid"/>${words(open, m.height - 8, clock(data.opening), 'text-anchor="middle"')}</g>
     ${settings.chart !== "blocks" && (done || data.tick) ? `<circle cx="${x(last[0])}" cy="${m.exact(last[1])}" r="6" class="now"/>` : ""}
@@ -264,7 +255,7 @@ function drawChart(svg, data, view, picked, fresh) {
   return m;
 }
 
-/** Draw the price around a story in blocks, black before it and pink after it. Without a moment it is the whole price. */
+/** Draw the price around a story in blocks, black before it and blue after it. Without a moment it is the whole price. */
 function trace(prices, moment = null, rows = 14) {
   const times = prices.map(one => +new Date(one[0])),
     moves = prices.map(one => one[1]),

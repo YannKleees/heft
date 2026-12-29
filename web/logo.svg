@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <g id="half" fill="#cf4a9c">
+  <g id="half" fill="#3366ff">
     <path d="M0 0 5.4 6.2V21L0 15.5z"/>
     <path d="M6.9 7.9 9.5 10.9H12.3V28L6.9 22.5z"/>
   </g>
   <use href="#half" transform="matrix(-1 0 0 1 32 0)"/>
-  <path d="M13.8 10.9h4.4V23h-4.4z" fill="#cf4a9c"/>
+  <path d="M13.8 10.9h4.4V23h-4.4z" fill="#3366ff"/>
   <style>#dark:target { fill: #f4f4f6 }</style>
   <path id="dark" d="M13.8 24.5h4.4v5.2L16 32l-2.2-2.3z" fill="#161616"/>
 </svg>
