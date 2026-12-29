@@ -1,6 +1,5 @@
 const $ = id => document.getElementById(id);
-const TITLE = document.title,
-  CURRENCY = /-US$/i.test(navigator.language) ? "$" : "\u20ac";
+const TITLE = document.title;
 let names = {},
   past = null,
   data = null,
@@ -37,6 +36,11 @@ const memory = {
   },
 };
 
+const settings = {
+  chart: memory.get("chart") ?? "blocks",
+  currency: memory.get("currency") ?? (/-US$/i.test(navigator.language) ? "$" : "\u20ac"),
+};
+
 const make = (tag, text = "", name = "") =>
   Object.assign(document.createElement(tag), { textContent: text, className: name });
 const signed = (move, digits = 2) =>
@@ -71,6 +75,8 @@ const called = () => `${data.asset === "NDX" ? "The " : ""}${data.name}`;
 const inside = row => row.edges[0] <= row.change && row.change <= row.edges[4];
 /** Look at the session from the moment under the pointer, from now while it runs, or from 9:00. */
 function paint(fresh = false) {
+  drawSpans();
+  if (span && joined?.asset === data.asset) return drawSpan();
   const [time, move] = travel ?? data.tick ?? [data.at, data.gap];
   view = outlook(data, +new Date(time), move);
   const seen = playing
@@ -97,7 +103,7 @@ function readAmount(text) {
 /** Write money, small amounts with cents. */
 function money(value, digits = amount < 100 ? 2 : 0) {
   return (
-    CURRENCY + Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    settings.currency + Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits })
   );
 }
 
@@ -106,6 +112,14 @@ function gain(move) {
   const value = (amount * move) / 100,
     text = money(value);
   return /[1-9]/.test(text) ? (value < 0 ? "\u2212" : "+") + text : text;
+}
+
+/** Write the price, the change in money and in percent, and what kind of day it is. */
+function drawNow(text, move, change, mood) {
+  say("price", text);
+  say("change", `${change < 0 ? "\u2212" : "+"}${Math.abs(change).toFixed(2)} (${signed(move)})`);
+  $("change").className = move < 0 ? "down" : "up";
+  say("mood", mood);
 }
 
 /** Say whether the move is normal and what the range means in money. */
@@ -120,9 +134,10 @@ function drawAnswer(seen) {
     still = Math.abs(move) < 0.05 || !sizes.length,
     verdict = share >= 0.3 ? "normal" : share >= 0.1 ? "larger than usual" : "unusual",
     way = Math.abs(move) < 0.05 ? "unchanged" : `${move < 0 ? "down" : "up"} ${Math.abs(move).toFixed(1)}%`;
+  drawNow(price(seen, move), move, (seen.close * move) / 100, still ? "" : `${verdict[0].toUpperCase()}${verdict.slice(1)}`);
   say("verdict", `${called()} ${done ? "closed" : over ? "was" : "is"} ${way}.${still ? "" : ` That is ${verdict}.`}`);
   const often = Math.min(9, Math.round(10 * share));
-  $("verdict").title = still
+  $("mood").title = still
     ? "Compared with the last close."
     : share >= 0.1
       ? `Since the last close. ${often} of 10 ${unit} ${often === 1 ? "moves" : "move"} at least this much.`
@@ -143,6 +158,10 @@ function drawAnswer(seen) {
   $("answer").style.setProperty("--tall", `${tall}px`);
   tall = Math.max(tall, $("answer").offsetHeight);
   $("answer").style.setProperty("--tall", `${tall}px`);
+  drawOwn();
+  const story = $("top-story").firstChild;
+  $("top-story").hidden = !data.top || playing;
+  if (data.top && story.textContent !== data.top.title) Object.assign(story, { textContent: data.top.title, href: data.top.url, title: "Top story, picked by an AI model" });
 }
 
 /** Give the field for the amount the width of its text. */
@@ -196,18 +215,21 @@ function drawStatus() {
         : next;
 }
 
-/** Show what other markets do. The lines stay when only prices change, so that they can be clicked at any time. */
+/** List all stocks and markets with price and change. The lines stay when only prices change, so that they can be tapped at any time. */
 function drawMarkets() {
-  const others = Object.entries(data.others).filter(one => one[1].length),
+  const own = data.price.map(one => one[1]),
+    all = { ...data.others, [data.name]: data.result === null ? [...own, data.tick?.[1] ?? own.at(-1)] : own },
+    order = [...Object.values(names), ...Object.keys(all).filter(name => !Object.values(names).includes(name))],
+    rows = order.filter(name => all[name]?.length),
     lines = $("others");
-  if ([...lines.children].map(line => line.dataset.name).join() !== others.map(one => one[0]).join())
+  if ([...lines.children].map(line => line.dataset.name).join() !== rows.join())
     lines.replaceChildren(
-      ...others.map(([name]) => {
+      ...rows.map(name => {
         const asset = Object.keys(names).find(id => names[id] === name),
           line = make("li"),
           row = make(asset ? "button" : "div");
         line.dataset.name = name;
-        row.append(make("span", name), make("span"), make("b"));
+        row.append(make("b", name), make("span"), make("b"), make("small", asset ?? ""), make("small"));
         if (asset)
           row.onclick = () => {
             $("markets").focus();
@@ -217,10 +239,16 @@ function drawMarkets() {
         return line;
       }),
     );
-  others.forEach(([, values], i) => {
-    const [, line, move] = lines.children[i].firstChild.children;
-    line.innerHTML = spark(values);
-    move.textContent = signed(values.at(-1));
+  rows.forEach((name, i) => {
+    const row = lines.children[i].firstChild,
+      [, line, cost, , move] = row.children,
+      last = all[name].at(-1),
+      close = name === data.name ? data.close : data.day === past.coming ? past.closes?.[Object.keys(names).find(id => names[id] === name)] : null;
+    row.ariaCurrent = name === data.name;
+    line.innerHTML = spark(all[name]);
+    line.className = move.className = last < 0 ? "down" : "up";
+    cost.textContent = close ? price({ close }, last) : "";
+    move.textContent = signed(last);
   });
 }
 
@@ -228,10 +256,11 @@ function drawMarkets() {
 function draw(fresh = false) {
   $("name").textContent = data.name;
   $("asset").value = data.asset;
-  const [week, ...day] = short(data.day).split(/ (.*)/);
-  $("day").replaceChildren(make("span", ` ${week} `), day[0]);
-  $("back").disabled = data.day === past.sessions[0]?.day;
-  $("next").disabled = $("live").disabled = data.day === past.coming;
+  $("day").textContent = short(data.day);
+  const days = [past.coming, ...past.sessions.map(row => row.day).reverse()];
+  if ($("date").length !== days.length || $("date").options[0].value !== days[0])
+    $("date").replaceChildren(...days.map(day => new Option(short(day), day)));
+  $("date").value = data.day;
   $("replay").hidden = !past.sessions.length;
   if (!follow()) document.title = TITLE;
   paint(fresh);
@@ -240,6 +269,7 @@ function draw(fresh = false) {
   drawNews();
   drawRecord();
   drawProof();
+  if (location.hash === "#practice") fetchQuotes();
 }
 
 /** Put the newest price into the session on screen. Until 9:00 the forecast itself moves with it. */
@@ -263,8 +293,10 @@ function listen() {
     live = newest;
     heard = Date.now();
     if (!data || !follow()) return;
+    extend();
     paint();
     drawMarkets();
+    drawPractice();
   });
   setInterval(() => data && drawStatus(), 1000);
 }
@@ -272,6 +304,7 @@ function listen() {
 /** Play a finished session from the forecast to the close in ten seconds. */
 async function replay() {
   if (playing) return stop();
+  span = null;
   if (data.result === null) await load(data.asset, past.sessions.at(-1).day);
   if (data.result === null || busy) return;
   const me = (playing = performance.now()),
@@ -343,7 +376,10 @@ function drawRecord() {
           button.ariaLabel = `${date(row.day)}: closed ${signed(row.change)}, ${inside(row) ? "inside" : "outside"} the range${row.live ? ", written down in advance" : ""}`;
           button.dataset.day = row.day;
           if (row.live) button.className = "live";
-          button.onclick = () => load(data.asset, row.day);
+          button.onclick = () => {
+            span = null;
+            load(data.asset, row.day);
+          };
           line.append(button);
           return line;
         })
@@ -359,20 +395,24 @@ function drawRecord() {
 
 /** The address says which drawer is open, CSS shows it. */
 function mark() {
-  const words = [...document.querySelectorAll("footer a")],
+  const words = [...document.querySelectorAll("nav a")],
     before = words.find(one => one.ariaExpanded === "true");
   words.forEach(one => {
-    one.ariaExpanded = one.hash === location.hash;
+    one.ariaExpanded = one.hash === (location.hash === "#proof" ? "#record" : location.hash);
   });
   if (!document.querySelector("section:target")) before?.focus();
   if (!data) return;
+  if (location.hash === "#practice") {
+    drawPractice();
+    fetchQuotes();
+  }
   if (before?.hash === "#news" && data.day === past.coming) opened = newest();
   drawNews();
   drawRecord();
 }
 
 /** Read the chart under the pointer. Where the session already has a price, show what the forecast was then. */
-$("plot").onpointermove = event => {
+function point(event) {
   if (!grid || playing) return;
   const area = $("plot").getBoundingClientRect(),
     x = event.clientX - area.left,
@@ -402,17 +442,16 @@ $("plot").onpointermove = event => {
   $("cross").style.left = `${(column + 0.5) * grid.cell - 2}px`;
   box.style.left = `${x > area.width / 2 ? x - box.offsetWidth - 16 : x + 16}px`;
   box.style.top = `${Math.min(y + 16, area.height - box.offsetHeight - 8)}px`;
-};
+}
 $("plot").onpointerleave = () => {
   $("plot").className = "";
   $("tip").hidden = $("cross").hidden = true;
-  if ((!travel && !picked) || playing) return;
+  if ((!travel && !picked) || playing || span) return;
   picked = travel = null;
   paint();
 };
 
 const percent = one => `${(100 * one[0]).toFixed(0)}%`;
-const READING = `<details><summary>How to read the chart</summary><p>Black is the real price. Pink holds 8 of 10 possible prices, the darker parts 5 and 2 of 10. After 9:00 in New York the pink part starts at the current price and the dashed lines keep the first forecast. Point at any moment of a session to see the range of that moment. Prices come from a contract that trades day and night, also on weekends. Times are in your time zone.</p></details>`;
 
 /** Write a table that compares Heft with simple forecasts. */
 function compare(scores, title, names) {
@@ -444,7 +483,7 @@ function written() {
 function drawProof() {
   if ($("tests").dataset.asset === data.asset) return;
   $("tests").dataset.asset = data.asset;
-  $("tests").innerHTML = (data.asset === "NDX" ? proveIndex() : proveStocks()) + READING;
+  $("tests").innerHTML = data.asset === "NDX" ? proveIndex() : proveStocks();
 }
 
 /** Explain the tests of the rule that all stocks share. */
@@ -523,8 +562,7 @@ async function load(asset, day) {
   if (!mine()) return;
   if (playing) stop();
   const switched = data?.asset !== asset,
-    same = !switched && data.day === answer.day,
-    stepping = document.activeElement.parentElement?.tagName === "HEADER";
+    same = !switched && data.day === answer.day;
   past = record;
   data = answer;
   busy = "";
@@ -536,7 +574,11 @@ async function load(asset, day) {
   if (data.day === past.coming) opened ??= newest();
   draw(!same);
   if (!same) writeAddress();
-  if (stepping && document.activeElement.disabled !== false) $("back").focus();
+  if (switched)
+    join().then(
+      () => span && paint(),
+      () => {}, // the next touch tries again
+    );
 }
 
 /** Go some sessions back or ahead, also when the last one is still loading. */
@@ -544,7 +586,10 @@ function step(by) {
   if (wanted.asset !== past.asset) return;
   const days = [...past.sessions.map(one => one.day), past.coming],
     day = days[days.indexOf(wanted.day) + by];
-  if (day) load(past.asset, day);
+  if (day) {
+    span = null;
+    load(past.asset, day);
+  }
 }
 
 /** Switch to another asset and remember it. */
@@ -567,10 +612,11 @@ function writeAddress() {
   }
 }
 
-$("back").onclick = () => step(-1);
-$("next").onclick = () => step(1);
+$("date").onchange = () => {
+  span = null;
+  load(data.asset, $("date").value);
+};
 $("replay").onclick = replay;
-$("live").onclick = () => load(wanted.asset);
 /** Write the newest moves into the list of stocks, just before it opens. */
 $("asset").onpointerdown = $("asset").onfocus = () => {
   for (const option of $("asset").options) {
@@ -579,10 +625,9 @@ $("asset").onpointerdown = $("asset").onfocus = () => {
   }
 };
 $("asset").onchange = () => change($("asset").value);
-$("help").onclick = () => data && hint.toggle($("hint").hidden);
 $("turn-back").onclick = () => paper.turn(-1);
 $("turn").onclick = () => paper.turn(1);
-document.querySelectorAll("footer a").forEach(one => {
+document.querySelectorAll("nav a").forEach(one => {
   one.onclick = () => {
     if (one.hash === location.hash) {
       location.hash = "";
@@ -591,9 +636,9 @@ document.querySelectorAll("footer a").forEach(one => {
   };
 });
 document.onkeydown = event => {
-  if (event.key === "Escape") $("hint").hidden ? location.hash && (location.hash = "") : hint.toggle(false);
+  if (event.key === "Escape" && location.hash) location.hash = "";
   if (!data || event.altKey || event.ctrlKey || event.metaKey || /INPUT|SELECT/.test(event.target.tagName)) return;
-  const go = !$("hint").hidden ? hint.step : location.hash === "#news" ? paper.turn : step;
+  const go = location.hash === "#news" ? paper.turn : step;
   if (event.key === "ArrowLeft") go(-1);
   if (event.key === "ArrowRight") go(1);
 };
@@ -603,9 +648,18 @@ window.onhashchange = () => {
   if (data && location.search) writeAddress();
 };
 window.onresize = () => {
-  hint.toggle(false);
   tall = 0;
 };
+const KINDS = ["blocks", "candles", "line"];
+/** Name the kind of chart on its button. */
+const drawKind = () => ($("kind").textContent = settings.chart[0].toUpperCase() + settings.chart.slice(1));
+$("kind").onclick = () => {
+  settings.chart = KINDS[(KINDS.indexOf(settings.chart) + 1) % KINDS.length];
+  memory.set("chart", settings.chart);
+  drawKind();
+  if (data) paint();
+};
+drawKind();
 mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));
 new ResizeObserver(() => data && drawNews()).observe($("book"));
@@ -614,7 +668,7 @@ new ResizeObserver(() => data && drawNews()).observe($("book"));
   names = await ask(source.assets);
   $("asset").replaceChildren(...Object.entries(names).map(([asset, name]) => new Option(name, asset)));
   amount = readAmount(memory.get("amount") ?? "") ?? amount;
-  $("sign").textContent = CURRENCY;
+  $("sign").textContent = settings.currency;
   $("amount").onblur();
   const link = new URLSearchParams(location.search),
     linked = link.get("stock")?.toUpperCase(),

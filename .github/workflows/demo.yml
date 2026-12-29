@@ -15,23 +15,25 @@ concurrency: demo
 jobs:
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: requirements*.txt
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: models
+          key: models-pick
+          restore-keys: models
       - uses: actions/cache@v4
         with:
           path: .cache
           key: sessions-${{ github.run_id }}
           restore-keys: sessions-
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -r requirements-pick.txt
       - run: python export.py
       # The branch demo always has one commit, so the repository does not grow.
       - name: Save the demo in its own branch

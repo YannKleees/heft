@@ -34,10 +34,14 @@ const paper = (() => {
     const box = make("article", "", first ? "first" : ""),
       by = make("p", "", "by"),
       sounds = story.tone > 0.1 ? "good" : story.tone < -0.1 ? "bad" : "neutral";
-    by.append(make("span", `${fresh ? "New. " : ""}${publisher(story)}, ${moment(story.time)}`));
-    if (story.move !== null) by.append(make("b", signed(story.move)));
-    by.title = `Sounds ${sounds}.${story.move === null ? "" : ` The price moved ${signed(story.move)} in the half hour after it.`}`;
+    by.append(make("span", `${fresh ? "New. " : ""}${publisher(story)}`), make("time", moment(story.time)));
+    by.title = `Sounds ${sounds}.`;
     box.append(by, headline(story));
+    if (story.move !== null) {
+      const after = make("p", "30 min later ", "after");
+      after.append(make("b", signed(story.move)));
+      box.append(after);
+    }
     const lines = first && trace(data.price, +new Date(story.time));
     if (!lines) return box;
     const show = press(make("button"));
@@ -67,7 +71,7 @@ const paper = (() => {
     const page = make("div", "", "page long");
     page.append(masthead(), ...stories.map((story, i) => article(story, i % 4 === 0, late.includes(story))));
     if (!stories.length) page.append(make("p", `No headlines about ${data.name} since the last close.`));
-    page.append(back(weight));
+    page.append(lists(), back(weight));
     return page;
   }
 
@@ -85,17 +89,25 @@ const paper = (() => {
     return page;
   }
 
-  /** Print a page with the other markets, like the price lists of old newspapers. */
+  /** Print a page with the other markets, the strongest first, like the price lists of old newspapers. */
   function lists() {
     const page = make("div", "", "sheet lists"),
       list = make("ul");
-    Object.entries(data.others).forEach(([name, values]) => {
-      if (!values.length) return;
+    const moves = Object.entries(data.others)
+      .filter(one => one[1].length)
+      .map(([name, values]) => [name, values.at(-1)])
+      .sort((a, b) => b[1] - a[1]);
+    moves.forEach(([name, move]) => {
       const line = make("li", name);
-      line.append(make("span", signed(values.at(-1))));
+      line.append(make("span", signed(move)));
       list.append(line);
     });
-    page.append(make("h2", "Other markets"), make("p", "Since the last close"), list);
+    page.append(make("h2", "Other markets"));
+    if (moves.length > 1)
+      page.append(
+        make("p", `${moves[0][0]} leads with ${signed(moves[0][1])}. ${moves.at(-1)[0]} is last with ${signed(moves.at(-1)[1])}.`, "most"),
+      );
+    page.append(list);
     return page;
   }
 
@@ -109,13 +121,7 @@ const paper = (() => {
       list.append(line);
     });
     page.append(make("h2", "US data today"), data.events.length ? list : make("p", "Nothing is scheduled."));
-    page.append(make("h2", "How to read this paper"), make("p", weight));
-    page.append(
-      make(
-        "p",
-        "The number beside a story is the price move in the half hour after it. The small chart is black before the story and pink after it.",
-      ),
-    );
+    page.append(make("p", weight, "weight"));
     page.insertAdjacentHTML("beforeend", `<img src="logo.svg" alt="" width="72" height="72">`);
     return page;
   }

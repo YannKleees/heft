@@ -11,24 +11,27 @@
   <script src="server.js" defer></script>
   <script src="page-flip.js" defer></script>
   <script src="paper.js" defer></script>
-  <script src="hint.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="span.js" defer></script>
+  <script src="practice.js" defer></script>
 </head>
 <body>
   <header>
-    <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
-    <button id="back" aria-label="Session before">‹</button>
-    <h1><span id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span id="day"></span></h1>
-    <button id="next" aria-label="Session after">›</button>
+    <div id="top">
+      <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
+      <nav aria-label="Pages"><a href="#">Today</a><a href="#news">News<span id="fresh"></span></a><a href="#practice">Practice</a><a href="#record">Record</a><a href="#markets">Markets</a></nav>
+    </div>
+    <img id="mark" src="logo.svg" alt="" width="28" height="28">
+    <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
     <button id="replay" aria-label="Replay" title="Replay the day in ten seconds"></button>
-    <button id="live">Latest</button>
     <p id="when" role="status">Loading prices and news</p>
-    <button id="help" aria-label="Explain this page" aria-pressed="false">?</button>
   </header>
 
   <div id="answer">
-    <p id="verdict"></p>
-    <p><label id="stake"><span id="sign"></span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span></p>
+    <p id="verdict" hidden></p>
+    <p id="now"><b id="price"></b> <span id="change"></span> <span id="mood"></span></p>
+    <p><label id="stake"><span id="sign"></span><input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span> <a id="own" href="#practice" hidden></a></p>
+    <p id="top-story" hidden><a target="_blank" rel="noopener noreferrer"></a></p>
   </div>
 
   <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><p id="tip" hidden></p></main>
@@ -42,23 +45,28 @@
     <section id="record" tabindex="-1" aria-labelledby="h-record">
       <h2 id="h-record">Track record</h2>
       <p id="hits"></p>
+      <p><a href="#proof">Tests</a></p>
       <ul id="sessions"></ul>
+    </section>
+    <section id="practice" tabindex="-1" aria-labelledby="h-practice">
+      <h2 id="h-practice">Practice</h2>
+      <div id="account"></div>
     </section>
     <section id="markets" tabindex="-1" aria-labelledby="h-markets">
       <h2 id="h-markets">Markets</h2>
       <ul id="others"></ul>
     </section>
     <section id="proof" tabindex="-1" aria-labelledby="h-proof">
-      <h2 id="h-proof">How good is it</h2>
+      <h2 id="h-proof">Tests</h2>
       <div id="tests"></div>
     </section>
   </aside>
 
-  <div id="hint" hidden><svg aria-hidden="true"></svg><p role="status" hidden></p></div>
-
-  <footer>
-    <nav aria-label="Details"><a href="#news">News<span id="fresh"></span></a><a href="#record">Record</a><a href="#markets">Markets</a><a href="#proof">Proof</a></nav>
-    <p>Not investment advice</p>
+  <footer id="spans" role="group" aria-label="Time shown">
+    <button value="0">1D</button>
+    <button value="5">1W</button>
+    <button value="21">1M</button>
+    <button id="kind" aria-label="Change the chart"></button>
   </footer>
 </body>
 </html>

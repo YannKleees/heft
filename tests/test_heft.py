@@ -13,6 +13,7 @@ import trade
 from heft import forecast, market, news, prices
 from heft.assets import ASSETS, NASDAQ
 from heft.desk import Desk
+from heft.pick import Reader
 from heft.sessions import Sessions
 from heft.sources import COINS, Sources
 from heft.tone import Tone, words
@@ -347,3 +348,12 @@ def test_contract_that_stopped_trading_gets_no_forecast(sessions):
     sessions.sources.price = sessions.sources.price[:"2026-12-28 11:00"]
     sessions.sources.line = lambda coin: sessions.sources.price
     assert not sessions.write_down(pd.Timestamp("2026-12-28"))
+
+
+@pytest.mark.parametrize(("answer", "title"), [("2", "B"), ("<think>\n\n</think>\n\n1", "A"), ("9", None), ("0", None), ("none", None)])
+def test_picked_headline_is_always_a_real_one(answer, title):
+    """Whatever the small model answers, the page shows a headline from the list or nothing."""
+    reader = object.__new__(Reader)
+    reader.ask = lambda text: answer
+    found = reader.pick("Tesla", [{"title": "A", "url": "a"}, {"title": "B", "url": "b"}])
+    assert (found and found["title"]) == title
