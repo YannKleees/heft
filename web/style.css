@@ -7,6 +7,9 @@
   --p1: light-dark(#dbe4ff, #11235c); --p2: light-dark(#96b4ff, #2147ba); --p3: light-dark(#3366ff, #4f83ff); --p4: light-dark(#0f3df5, #86abff);
 }
 [data-look="dark"] { color-scheme: only dark; }
+/* In East Asia gains are red. Teal and orange also differ for people who cannot tell red from green. */
+[data-moves="red"] { --up: light-dark(#c8283c, #ff7482); --down: light-dark(#067a4b, #35c48b); }
+[data-moves="safe"] { --up: light-dark(#00757f, #3cc9d4); --down: light-dark(#b34700, #ff9d57); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden], aside:not(:has(:target)), section:not(:target) { display: none !important; }
 body { display: grid; grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) auto; height: 100dvh; overflow: clip; background: var(--page); color: var(--ink); font: 500 16px/22px Urbanist, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
@@ -25,10 +28,9 @@ nav a { padding: 12px 12px 10px; line-height: 24px; border-bottom: 2px solid tra
 nav a:hover, nav [aria-expanded="true"] { color: var(--ink); }
 nav [aria-expanded="true"] { border-color: var(--p4); font-weight: 600; }
 
-/* Three small blocks open everything that is not needed every day. While a day is replayed they are one block that stops it. */
-#more { position: absolute; right: 20px; top: 2px; width: 44px; height: 44px; }
-#more::before { content: ""; display: block; width: 4px; height: 4px; margin: auto; background: var(--ink); box-shadow: -8px 0 var(--ink), 8px 0 var(--ink); }
-#more.stop::before { width: 16px; height: 16px; background: var(--p4); box-shadow: none; }
+#more { position: absolute; right: 20px; top: 2px; display: grid; place-items: center; width: 44px; height: 44px; }
+#more path { fill: none; stroke: var(--ink); stroke-width: 2; }
+body:has(#settings:target) #more path { stroke: var(--p4); }
 header:has(#day:empty) :is(button, .pick + .pick), h1:has(#name:empty) { display: none; }
 h1 { display: flex; gap: 12px; font-size: 20px; line-height: 24px; font-weight: 500; white-space: nowrap; }
 .pick { position: relative; display: inline-block; padding: 10px 16px 10px 0; font-weight: 600; }
@@ -54,7 +56,7 @@ body:has(#price:empty) #plot { background: repeating-linear-gradient(90deg, var(
 
 #plot { position: relative; grid-area: 3 / 1; margin: 0 32px; }
 #chart { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
-#chart text, #curve text { font: 500 14px Urbanist, system-ui, sans-serif; fill: var(--soft); }
+#chart text, #curve text, #sample text { font: 500 14px Urbanist, system-ui, sans-serif; fill: var(--soft); }
 svg text.strong { fill: var(--ink); }
 /* The scales appear while the chart is touched. */
 .scale { opacity: 0; transition: opacity 0.15s; }
@@ -75,7 +77,8 @@ svg text.strong { fill: var(--ink); }
 
 #spans { grid-area: 4 / 1 / auto / -1; display: flex; gap: 8px; padding: 0 20px 8px; }
 #spans button { min-width: 44px; height: 44px; padding: 0 12px; text-align: left; color: var(--soft); }
-:is(#spans, #options) [aria-pressed="true"] { color: var(--ink) !important; font-weight: 600; text-decoration: underline 2px var(--p4); text-underline-offset: 8px; }
+#replay { margin-left: auto; padding-right: 12px; }
+#spans [aria-pressed="true"] { color: var(--ink) !important; font-weight: 600; text-decoration: underline 2px var(--p4); text-underline-offset: 8px; }
 
 #facts { grid-area: 5 / 1 / auto / -1; display: flex; gap: 0 32px; margin: 0 32px; border-top: 1px solid var(--line); line-height: 24px; }
 #facts > * { padding: 16px 0; }
@@ -91,10 +94,9 @@ svg text.strong { fill: var(--ink); }
 /* Every other tab is a page of its own over the main one. */
 aside { grid-area: 2 / 1 / 6 / -1; z-index: 3; min-height: 0; background: var(--page); }
 body:has(section:target) :is(#answer, #plot, #spans, #facts) { visibility: hidden; }
-body:has(section:target) #options :is(#kinds, #replay) { display: none; }
 #title { display: none; padding: 10px 0; margin: 0; line-height: 24px; }
-body:has(:is(#portfolio, #markets):target) #title { display: block; }
-body:has(:is(#portfolio, #markets):target) h1, body:has(:is(#record, #proof):target) .pick + .pick, body:has(section:not(#news):target) #when { display: none; }
+body:has(:is(#portfolio, #markets, #settings):target) #title { display: block; }
+body:has(:is(#portfolio, #markets, #settings):target) h1, body:has(:is(#record, #proof):target) .pick + .pick, body:has(section:not(#news):target) #when { display: none; }
 body:has(section:not(#news):target) :is(h1, #title) { margin-left: calc(max(32px, 50vw - 280px) - 32px); }
 section:target { animation: appear 0.18s ease-out; }
 @keyframes appear { from { opacity: 0; } }
@@ -150,11 +152,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 dialog[open] { animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes rise { from { transform: translateY(100%); } }
 @media (min-width: 801px) { dialog { inset: 0; height: fit-content; } @keyframes rise { from { transform: translateY(16px); opacity: 0; } } }
-#options p { display: flex; align-items: center; margin-bottom: 8px; }
-#options span { margin-right: auto; }
-#options p button { height: 44px; padding: 0 12px; color: var(--soft); }
-#options p button:last-child { margin-right: -12px; }
-#options .main { margin-top: 8px; }
 #stock { font-size: 20px; color: var(--ink) !important; }
 #stock .pick { margin: 0; padding: 8px 16px; }
 #stock .pick:has(:disabled) { pointer-events: none; }
@@ -164,6 +161,19 @@ dialog[open] { animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
 #count { font: inherit; letter-spacing: inherit; color: inherit; min-width: 1ch; max-width: 6ch; field-sizing: content; border: 0; border-radius: 0; background: none; outline: 0; caret-color: var(--p4); }
 #count::placeholder { color: var(--off); }
 #later { min-height: 22px; margin: 8px 0 24px !important; }
+
+figure { padding: 16px 16px 12px; border: 1px solid var(--line); }
+figcaption { margin-bottom: 4px; color: var(--soft); }
+#sample { display: block; width: 100%; height: 220px; }
+#settings h2 { margin: 32px 0 4px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; border-bottom: 1px solid var(--line); }
+.row small { display: block; font-size: 14px; line-height: 20px; color: var(--soft); }
+.row > :last-child:not(.choice, .pick, button) { color: var(--soft); }
+.choice { display: flex; padding: 3px; border-radius: 2px; background: var(--back); }
+.choice button { height: 36px; padding: 0 14px; color: var(--soft); border-radius: 2px; }
+.choice [aria-pressed="true"] { background: var(--page); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+#forget { height: 44px; color: var(--down); font-weight: 600; }
+#settings .next { border-top: 0; min-height: 60px; padding: 18px 20px 18px 0; }
 
 /* The newspaper lies on a table. */
 aside:has(#news:target) { overflow: hidden; background: var(--back); }

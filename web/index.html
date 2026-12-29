@@ -7,7 +7,8 @@
   <meta name="description" content="Pick a stock and see whether its move since the last close is normal, and where it will probably close today.">
   <script>
     try {
-      document.documentElement.dataset.look = localStorage.getItem("look") ?? "light";
+      const look = localStorage.getItem("look") ?? "light";
+      document.documentElement.dataset.look = look === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : look;
     } catch {}
   </script>
   <link rel="icon" href="logo.svg">
@@ -19,6 +20,7 @@
   <script src="app.js" defer></script>
   <script src="span.js" defer></script>
   <script src="portfolio.js" defer></script>
+  <script src="settings.js" defer></script>
 </head>
 <body>
   <header>
@@ -28,7 +30,7 @@
     </div>
     <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
     <b id="title"></b>
-    <button id="more" aria-label="Chart, look and replay"></button>
+    <a id="more" href="#settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 8h9m6 0h3M3 16h3m6 0h9"/><path d="M12 5.5h5v5h-5zM6 13.5h5v5H6z"/></svg></a>
     <p id="when" role="status">Loading prices and news</p>
   </header>
 
@@ -80,12 +82,30 @@
       <h2 id="h-proof">Tests</h2>
       <div id="tests"></div>
     </section>
+    <section id="settings" tabindex="-1" aria-label="Settings">
+      <figure><figcaption id="sample-name"></figcaption><svg id="sample" role="img"></svg></figure>
+      <h2>Appearance</h2>
+      <div class="row"><span>Look</span><p id="set-look" class="choice" role="group" aria-label="Look"><button value="light">Light</button><button value="dark">Dark</button><button value="auto">Auto</button></p></div>
+      <div class="row"><span>Chart</span><p id="set-chart" class="choice" role="group" aria-label="Chart"><button value="blocks">Blocks</button><button value="candles">Candles</button><button value="line">Line</button></p></div>
+      <div class="row"><span>Gains</span><p id="set-moves" class="choice" role="group" aria-label="Color of gains"><button value="green">Green</button><button value="red">Red</button><button value="safe">Color blind</button></p></div>
+      <h2>When Heft opens</h2>
+      <div class="row"><span>Stock</span><span class="pick"><span id="first-name" aria-hidden="true"></span><select id="first" aria-label="Stock shown first"></select></span></div>
+      <div class="row"><span>Time</span><p id="set-span" class="choice" role="group" aria-label="Time shown first"><button value="0">Day</button><button value="5">Week</button><button value="21">Month</button></p></div>
+      <h2>Data</h2>
+      <div class="row"><span>Forecasts saved</span><span id="saved-at"></span></div>
+      <div class="row"><span>Time zone</span><span id="zone"></span></div>
+      <div class="row"><span>Portfolio and settings<small>Stored only in this browser</small></span><button id="forget">Delete</button></div>
+      <h2>About</h2>
+      <a class="next" href="#proof">How the forecasts were tested</a>
+      <a class="next" href="https://github.com/YannKleees/heft" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>
+    </section>
   </aside>
 
   <div id="spans" role="group" aria-label="Time shown">
     <button value="0">1D</button>
     <button value="5">1W</button>
     <button value="21">1M</button>
+    <button id="replay">Replay</button>
   </div>
 
   <footer id="facts">
@@ -94,10 +114,5 @@
     <a id="story" target="_blank" rel="noopener noreferrer" title="Top story, picked by an AI model" hidden></a>
   </footer>
 
-  <dialog id="options" tabindex="-1" autofocus aria-label="Chart, look and replay">
-    <p id="kinds" role="group" aria-label="Chart"><span>Chart</span><button value="blocks">Blocks</button><button value="candles">Candles</button><button value="line">Line</button></p>
-    <p id="looks" role="group" aria-label="Look"><span>Look</span><button value="light">Light</button><button value="dark">Dark</button></p>
-    <button id="replay" class="main">Replay the day</button>
-  </dialog>
 </body>
 </html>

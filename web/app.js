@@ -35,10 +35,13 @@ const memory = {
       // Then the next visit starts from the beginning.
     }
   },
-};
-
-const settings = {
-  chart: memory.get("chart") ?? "blocks",
+  clear() {
+    try {
+      localStorage.clear();
+    } catch {
+      // Then there is nothing to delete.
+    }
+  },
 };
 
 const make = (tag, text = "", name = "") =>
@@ -349,8 +352,7 @@ async function replay() {
     times = data.price.map(one => +new Date(one[0])),
     moves = data.price.map(one => one[1]);
   explain(false);
-  $("more").ariaLabel = "Stop the replay";
-  $("more").className = "stop";
+  $("replay").textContent = "Stop";
   $("plot").onpointerleave();
   const step = now => {
     if (playing !== me) return;
@@ -367,8 +369,7 @@ async function replay() {
 function stop() {
   playing = 0;
   travel = null;
-  $("more").ariaLabel = "Chart, look and replay";
-  $("more").className = "";
+  $("replay").textContent = "Replay";
   paint();
   drawStatus();
 }
@@ -450,6 +451,7 @@ function mark() {
   drawNews();
   drawRecord();
   drawMarkets();
+  drawSettings();
 }
 
 /** Put the line under the pointer and the values above it, inside the chart. While it is there the chart also shows its scales. */
@@ -689,14 +691,7 @@ function explain(open) {
   $("mood").ariaExpanded = open;
 }
 $("mood").onclick = () => explain($("why").hidden);
-$("more").onclick = () => (playing ? stop() : $("options").showModal());
-$("options").onclick = event => {
-  if (event.target === $("options")) $("options").close();
-};
-$("replay").onclick = () => {
-  $("options").close();
-  replay();
-};
+$("replay").onclick = replay;
 /** Write the newest moves into the list of stocks, just before it opens. */
 $("asset").onpointerdown = $("asset").onfocus = () => {
   for (const option of $("asset").options) {
@@ -707,7 +702,7 @@ $("asset").onpointerdown = $("asset").onfocus = () => {
 $("asset").onchange = () => change($("asset").value);
 $("turn-back").onclick = () => paper.turn(-1);
 $("turn").onclick = () => paper.turn(1);
-document.querySelectorAll("nav a").forEach(one => {
+document.querySelectorAll("nav a, #more").forEach(one => {
   one.onclick = () => {
     if (one.hash === location.hash) {
       location.hash = "";
@@ -731,33 +726,6 @@ window.onhashchange = () => {
 window.onresize = () => {
   tall = 0;
 };
-/** Let the buttons of a group choose one value. */
-function choose(group, value, act) {
-  const buttons = [...$(group).querySelectorAll("button")],
-    show = value => buttons.forEach(one => (one.ariaPressed = one.value === value));
-  buttons.forEach(one => {
-    one.onclick = () => {
-      show(one.value);
-      act(one.value);
-    };
-  });
-  show(value);
-}
-choose("kinds", settings.chart, kind => {
-  settings.chart = kind;
-  memory.set("chart", kind);
-  if (data) paint();
-});
-/** Switch between light and dark. */
-function dress(look) {
-  document.documentElement.dataset.look = look;
-  document.querySelectorAll('img[src^="logo.svg"]').forEach(one => (one.src = look === "dark" ? "logo.svg#dark" : "logo.svg"));
-}
-choose("looks", document.documentElement.dataset.look ?? "light", look => {
-  dress(look);
-  memory.set("look", look);
-});
-dress(document.documentElement.dataset.look ?? "light");
 mark();
 new ResizeObserver(() => data && paint()).observe($("plot"));
 new ResizeObserver(() => data && drawNews()).observe($("book"));
@@ -770,11 +738,12 @@ new ResizeObserver(() => data && drawNews()).observe($("book"));
   const link = new URLSearchParams(location.search),
     linked = link.get("stock")?.toUpperCase(),
     day = link.get("day"),
-    first = [linked, memory.get("asset"), "NVDA"].find(asset => Object.hasOwn(names, asset ?? ""));
+    first = [linked, memory.get("first"), memory.get("asset"), "NVDA"].find(asset => Object.hasOwn(names, asset ?? ""));
   $("asset").value = first ?? Object.keys(names)[0];
   listen();
   await load($("asset").value);
   if (past.sessions.some(one => one.day === day)) load(data.asset, day);
+  else if (settings.span !== "0") range(+settings.span);
   setInterval(() => {
     if (!document.hidden && !busy && wanted.asset === data.asset && wanted.day === past.coming) load(data.asset);
   }, 60000);
