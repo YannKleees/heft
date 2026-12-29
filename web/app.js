@@ -38,7 +38,7 @@ const memory = {
 
 const settings = {
   chart: memory.get("chart") ?? "blocks",
-  currency: memory.get("currency") ?? (/-US$/i.test(navigator.language) ? "$" : "\u20ac"),
+  currency: /-US$/i.test(navigator.language) ? "$" : "\u20ac",
 };
 
 const make = (tag, text = "", name = "") =>
@@ -401,6 +401,7 @@ function mark() {
     one.ariaExpanded = one.hash === (location.hash === "#proof" ? "#record" : location.hash);
   });
   if (!document.querySelector("section:target")) before?.focus();
+  if (location.hash !== "#practice") $("ticket").close();
   if (!data) return;
   if (location.hash === "#practice") {
     drawPractice();
@@ -636,6 +637,7 @@ document.querySelectorAll("nav a").forEach(one => {
   };
 });
 document.onkeydown = event => {
+  if ($("ticket").open) return;
   if (event.key === "Escape" && location.hash) location.hash = "";
   if (!data || event.altKey || event.ctrlKey || event.metaKey || /INPUT|SELECT/.test(event.target.tagName)) return;
   const go = location.hash === "#news" ? paper.turn : step;
@@ -664,10 +666,9 @@ drawKind();
 function dress(look) {
   document.documentElement.dataset.look = look;
   $("theme").ariaPressed = look === "dark";
-  $("look").textContent = look === "dark" ? "Light" : "Dark";
   document.querySelectorAll('img[src^="logo.svg"]').forEach(one => (one.src = look === "dark" ? "logo.svg#dark" : "logo.svg"));
 }
-$("theme").onclick = $("look").onclick = () => {
+$("theme").onclick = () => {
   dress(document.documentElement.dataset.look === "dark" ? "light" : "dark");
   memory.set("look", document.documentElement.dataset.look);
 };

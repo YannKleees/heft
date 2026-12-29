@@ -10,13 +10,12 @@ try {
 /** Today's session of every stock in the account, for its price and range. */
 const quotes = {};
 /** The order on the ticket. With all it follows the price. */
-const order = { side: "buy", sum: 500, all: false };
+const order = { buys: true, sum: 500, all: false };
 
 const dollars = (value, digits = 0) =>
   settings.currency + Math.abs(value).toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const plus = value => (Math.round(value) === 0 ? dollars(0) : (value < 0 ? "\u2212" : "+") + dollars(value));
 const tone = value => (Math.round(value) ? (value < 0 ? "down" : "up") : "");
-const amounts = value => value.toLocaleString("en", { maximumFractionDigits: value < 100 ? 2 : 1 });
 
 /** Today's session of a stock. Null while it loads. */
 const session = asset => (data?.asset === asset && data.day === past.coming ? data : quotes[asset]);
@@ -64,54 +63,55 @@ async function fetchQuotes() {
 const worth = asset => (account.held[asset] ? account.held[asset].shares * (quote(asset)?.price ?? account.held[asset].paid / account.held[asset].shares) : 0);
 
 /** Most that the order can be. */
-const most = () => (order.side === "buy" ? account.cash : worth(data.asset));
+const most = () => (order.buys ? account.cash : worth(data.asset));
 
 /** Carry out the order on the ticket at the price of now. */
 function trade() {
   const asset = data.asset,
     now = quote(asset),
+    { buys, all } = order,
     value = order.sum;
   if (!now || !(value > 0) || value > most() + 0.01) return;
-  const buys = order.side === "buy",
-    held = (account.held[asset] ??= { shares: 0, paid: 0 }),
-    part = order.all && !buys ? 1 : Math.min(1, value / (held.shares * now.price || 1)),
+  const held = (account.held[asset] ??= { shares: 0, paid: 0 }),
+    part = all ? 1 : Math.min(1, value / (held.shares * now.price || 1)),
     shares = buys ? value / now.price : -held.shares * part;
   held.paid += buys ? value : -held.paid * part;
   held.shares += shares;
   account.cash = Math.max(0, account.cash - (buys ? value : -value));
   account.log = [{ time: Date.now(), asset, shares, value: buys ? value : -value }, ...account.log].slice(0, 50);
-  if (!buys && part === 1) {
-    delete account.held[asset];
-    order.side = "buy";
-  }
-  Object.assign(order, { sum: Math.min(500, account.cash), all: false });
-  if (order.side === "sell") order.sum = Math.min(500, worth(asset));
+  if (!buys && part === 1) delete account.held[asset];
+  $("ticket").close();
   $("done").textContent = `${buys ? "Bought" : "Sold"} ${dollars(value)} of ${names[asset]}`;
   keep();
+  $("held").querySelector(`[data-asset="${buys ? asset : "cash"}"]`)?.animate([{ background: "var(--p1)" }, {}], 900);
 }
 
 /** Keep the account and show it. */
 function keep() {
   memory.set("account", JSON.stringify(account));
-  fill();
   drawPractice();
   paint();
 }
 
-/** Write the amount of the order into its field. */
-function fill() {
-  $("sum").value = order.sum.toLocaleString("en", { maximumFractionDigits: 2 });
-  if (!CSS.supports("field-sizing", "content")) $("sum").style.width = `${Math.max(1, $("sum").value.length) + 0.1}ch`;
+/** Open the ticket to buy, or to sell what is held. */
+async function openTicket(buys, asset = data.asset) {
+  if (asset !== data.asset) await change(asset);
+  Object.assign(order, { buys, all: !buys, sum: buys ? Math.min(500, account.cash) : worth(asset) });
+  fill();
+  $("ticket").showModal();
+  $("trade").focus();
+  drawTicket();
 }
 
-/** Change the order and show it. */
-function set(change) {
-  Object.assign(order, change);
-  if (order.side === "sell" && !account.held[data.asset]) order.side = "buy";
-  order.sum = order.all ? most() : Math.min(order.sum, Math.max(1, most()));
-  $("done").textContent = "";
-  fill();
-  drawPractice();
+/** Write the amount of the order into its field. */
+function fill() {
+  $("sum").value = order.sum.toLocaleString("en", { maximumFractionDigits: 0 });
+  fitSum();
+}
+
+/** Give the field the width of its text. */
+function fitSum() {
+  if (!CSS.supports("field-sizing", "content")) $("sum").style.width = `${Math.max(1, $("sum").value.length) + 0.1}ch`;
 }
 
 /** Value of the account at a moment: the account of now without the orders that came later. */
@@ -131,32 +131,34 @@ function valueAt(time) {
 }
 
 /** Draw the account since the last close and where it can be tonight, in the blocks of the main chart. */
-function drawAccount(parts, cash) {
+function drawAccount(held) {
   const svg = $("curve"),
-    width = svg.clientWidth,
-    height = svg.clientHeight,
     one = session(data.asset);
-  if (!width || !one || Object.keys(account.held).some(asset => !session(asset))) return;
-  const cell = width < 600 ? 6 : 8,
-    columns = Math.floor((width - 76) / cell),
-    rows = Math.floor((height - 40) / cell),
+  svg.classList.toggle("empty", !held.length);
+  if (!held.length || !one || held.some(asset => !session(asset))) return svg.replaceChildren();
+  const width = svg.clientWidth,
+    height = svg.clientHeight;
+  if (!width) return;
+  const cell = width < 480 ? 6 : 8,
+    columns = Math.floor((width - 72) / cell),
+    rows = Math.floor((height - 28) / cell),
+    parts = held.map(asset => ({ shares: account.held[asset].shares, now: quote(asset) })),
     start = +new Date(one.start),
     close = +new Date(one.closing),
     now = Math.max(start + 6e4, Math.min(Date.now(), close)),
-    split = now < close ? Math.round(columns * 0.6) : columns,
+    open = now < close,
+    split = open ? Math.round(columns * 0.6) : columns,
     time = column => (column <= split ? start + ((now - start) * column) / split : now + ((close - now) * (column - split)) / (columns - split)),
-    range = (part, when) => parts.reduce((sum, { shares, now }) => sum + shares * now.limit(part, when), cash),
+    range = (part, when) => parts.reduce((sum, { shares, now }) => sum + shares * now.limit(part, when), account.cash),
     levels = [0.1, 0.25, 0.4, 0.6, 0.75, 0.9],
     line = Array.from({ length: split + 1 }, (_, i) => valueAt(time(i))),
-    ends = now < close ? [range(0.1, close), range(0.9, close)] : [],
+    ends = open ? [range(0.1, close), range(0.9, close)] : [line.at(-1)],
     all = [...line, ...ends],
-    spare = Math.max(2, 0.08 * (Math.max(...all) - Math.min(...all))),
-    low = Math.min(...all) - spare,
-    high = Math.max(...all) + spare,
+    low = Math.min(...all),
+    high = Math.max(low + 1, ...all),
     row = value => Math.round(((value - low) / (high - low)) * (rows - 1)),
-    y = value => 8 + (1 - (value - low) / (high - low)) * (rows - 1) * cell + cell / 2 - 1,
     block = (column, index, name) =>
-      `<rect x="${column * cell}" y="${8 + (rows - 1 - index) * cell}" width="${cell - 2}" height="${cell - 2}" rx="1" class="${name}"/>`;
+      `<rect x="${column * cell}" y="${(rows - 1 - index) * cell}" width="${cell - 2}" height="${cell - 2}" rx="1" class="${name}"/>`;
   let blocks = "";
   for (let column = 0; column < split; column++) {
     const [from, to] = [row(line[column]), row(line[column + 1])].sort((a, b) => a - b);
@@ -168,173 +170,129 @@ function drawAccount(parts, cash) {
       blocks += block(column, index, index >= at[2] && index <= at[3] ? "p3" : index >= at[1] && index <= at[4] ? "p2" : "p1");
   }
   const right = columns * cell,
-    axis = drawAxis(right, y, low, high, value => dollars(value), [
-      ...ends.map(price => ({ price, name: "edge" })),
-      { price: line.at(-1), name: line.at(-1) < START - 0.5 ? "fell" : "rose" },
-    ]);
-  svg.innerHTML = `${axis.lines}${blocks}<line x1="0" x2="${right}" y1="${y(line[0])}" y2="${y(line[0])}" class="zero"/>${axis.tags}
-    ${words(0, height - 6, moment(start))}${now < close ? words(split * cell, height - 6, "Now") : ""}${words(right, height - 6, clock(close), 'text-anchor="end"')}`;
-  svg.setAttribute("aria-label", `Value of the practice account since the last close, now ${dollars(line.at(-1))}`);
+    labels = open ? ends.map(value => words(right + 8, (rows - 1 - row(value)) * cell + (value === ends[1] ? 11 : 4), dollars(value))) : [];
+  svg.innerHTML = `${blocks}${labels.join("")}${words(0, height - 4, moment(start))}${open ? words(right, height - 4, `Tonight ${clock(close)}`, 'text-anchor="end"') : ""}`;
+  svg.setAttribute("aria-label", `The account since the last close, now ${dollars(line.at(-1))}.${open ? ` Tonight ${dollars(ends[0])} to ${dollars(ends[1])} on 8 of 10 days${held.length > 1 ? ", if all stocks move the same way" : ""}.` : ""}`);
 }
 
-/** Show the account, the order and what is held. Only texts change, so that a tap or the keyboard is never interrupted. */
+/** Show the money and what is held. */
 function drawPractice() {
   if (location.hash !== "#practice" || !data) return;
-  const asset = data.asset,
-    now = quote(asset),
-    held = Object.keys(account.held),
-    invested = held.reduce((sum, one) => sum + worth(one), 0),
-    total = account.cash + invested,
-    buys = order.side === "buy";
+  const held = Object.keys(account.held),
+    total = held.reduce((sum, one) => sum + worth(one), account.cash),
+    gain = total - START;
   say("total", dollars(total));
-  say("gained", `${plus(total - START)} (${signed((100 * (total - START)) / START)})`);
-  $("gained").className = tone(total - START);
-  if (order.all) {
-    order.sum = most();
-    if (document.activeElement !== $("sum")) fill();
-  }
-
-  // An empty account shows what the order on the ticket would do.
-  const quoted = held.map(one => ({ shares: account.held[one].shares, now: quote(one) })),
-    tried = !held.length && now && order.sum <= account.cash,
-    parts = tried ? [{ shares: order.sum / now.price, now }] : quoted.filter(one => one.now),
-    cash = account.cash - (tried ? order.sum : 0),
-    [low, high] = ["low", "high"].map(end => parts.reduce((sum, one) => sum + one.shares * one.now[end], cash));
-  drawAccount(parts, cash);
-  say(
-    "tonight",
-    !parts.some(one => one.now.open)
-      ? ""
-      : `${tried ? `With ${dollars(order.sum)} in ${names[asset]}, t` : "T"}onight ${dollars(low)} to ${dollars(high)}${held.length > 1 ? " if all move the same way." : " on 8 of 10 days."}`,
-  );
-
-  document.querySelectorAll("#sides button").forEach(one => {
-    one.ariaPressed = one.value === order.side;
-    one.disabled = one.value === "sell" && !account.held[asset];
-  });
-  if ($("which").length !== Object.keys(names).length)
-    $("which").replaceChildren(...Object.entries(names).map(([id, name]) => new Option(name, id)));
-  $("which").value = asset;
-  say("which-name", names[asset]);
-  say("cost", now ? settings.currency + now.price.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
-  say("sum-sign", settings.currency);
-  const wrong = !(order.sum > 0) || order.sum > most() + 0.01;
-  $("sum").ariaInvalid = wrong;
-  document.querySelectorAll("#steps button").forEach((one, i) => {
-    const share = [0.25, 0.5, 0.75][i],
-      step = buys ? [100, 500, 1000][i] : Math.max(1, Math.round(share * most()));
-    one.textContent = i === 3 ? "All" : buys ? dollars(step) : `${100 * share}%`;
-    one.disabled = i < 3 && buys && step > account.cash;
-    one.ariaPressed = i === 3 ? order.all : !order.all && Math.abs(order.sum - step) < 1;
-    one.onclick = () => set(i === 3 ? { all: true } : { all: false, sum: step });
-  });
-  const ready = now && !wrong,
-    count = ready ? order.sum / now.price : 0;
-  say("shares", ready ? amounts(count) : "");
-  say("later-name", buys ? "Tonight, 8 of 10 days" : "You keep");
-  say("later", !ready ? "" : buys ? (now.open ? `${dollars(count * now.low)} to ${dollars(count * now.high)}` : "Closed") : dollars(most() - order.sum));
-  say("trade", order.sum > most() + 0.01 ? `Only ${dollars(most())} ${buys ? "free" : "held"}` : `${buys ? "Buy" : "Sell"} ${names[asset]}`);
-  $("trade").disabled = !ready;
-
-  say("invested", dollars(invested));
-  say("free", dollars(account.cash));
-  $("meter").firstChild.style.width = `${(100 * invested) / total}%`;
+  say("gained", held.length || Math.round(gain) ? `${plus(gain)} (${signed((100 * gain) / START)})` : "Buy a stock and see what happens.");
+  $("gained").className = tone(gain);
+  drawAccount(held);
   drawHeld(held);
-  drawOrders();
+  $("buy").disabled = account.cash < 1;
   $("reset").hidden = !account.log.length && !held.length;
-  say("currency", settings.currency === "$" ? "Use \u20ac" : "Use $");
+  if ($("ticket").open) drawTicket();
 }
 
-/** List what is held. A tap puts it on the ticket to sell. */
+/** Show the order. */
+function drawTicket() {
+  const now = quote(data.asset),
+    { buys } = order,
+    limit = most();
+  if (order.all) {
+    order.sum = limit;
+    if (document.activeElement !== $("sum")) fill();
+  }
+  if ($("which").length !== Object.keys(names).length)
+    $("which").replaceChildren(...Object.entries(names).map(([id, name]) => new Option(name, id)));
+  $("which").value = data.asset;
+  $("which").disabled = !buys;
+  say("which-name", names[data.asset]);
+  say("sum-sign", settings.currency);
+  const over = order.sum > limit + 0.01,
+    ready = now && order.sum > 0 && !over,
+    part = limit ? Math.min(100, (100 * order.sum) / limit) : 0;
+  $("sum").ariaInvalid = over;
+  if (document.activeElement !== $("share")) $("share").value = part;
+  $("share").style.setProperty("--part", `${part && Math.max(1, Math.round(part / 2.5)) * 2.5}%`);
+  $("share").ariaValueText = dollars(order.sum);
+  const count = ready ? order.sum / now.price : 0;
+  say(
+    "later",
+    over
+      ? `You have ${dollars(limit)}.`
+      : !ready
+        ? ""
+        : !buys
+          ? order.all ? "Everything" : `You keep ${dollars(limit - order.sum)}.`
+          : now.open
+            ? `Tonight ${dollars(count * now.low)} to ${dollars(count * now.high)}`
+            : "",
+  );
+  say("trade", buys ? "Buy" : "Sell");
+  $("trade").disabled = !ready;
+}
+
+/** List what is held and the cash. A tap on a stock sells it. Only texts change, so that a tap is never interrupted. */
 function drawHeld(held) {
-  const list = $("held");
-  if ([...list.children].map(line => line.dataset.asset).join() !== held.join())
+  const list = $("held"),
+    keys = held.length ? [...held, "cash"] : [];
+  if ([...list.children].map(line => line.dataset.asset).join() !== keys.join())
     list.replaceChildren(
-      ...held.map(asset => {
+      ...keys.map(asset => {
         const line = make("li"),
-          row = make("button");
+          row = make(asset === "cash" ? "div" : "button");
         line.dataset.asset = asset;
-        row.append(make("b", names[asset]), make("span"), make("b"), make("small"), make("small"));
-        row.onclick = async () => {
-          if (asset !== data.asset) await change(asset);
-          set({ side: "sell", all: true });
-          $("ticket").scrollIntoView({ block: "nearest", behavior: "smooth" });
-        };
+        row.append(make("span", names[asset] ?? "Cash"), make("small"), make("b"));
+        if (asset !== "cash") row.onclick = () => openTicket(false, asset);
         line.append(row);
         return line;
       }),
     );
-  held.forEach((asset, i) => {
-    const [, line, value, count, gain] = list.children[i].firstChild.children,
-      { shares, paid } = account.held[asset],
-      won = worth(asset) - paid,
-      one = session(asset);
-    line.innerHTML = one?.price.length ? spark(one.price.map(row => row[1])) : "";
-    line.className = one && moveAt(one, Infinity) < 0 ? "down" : "up";
-    value.textContent = dollars(worth(asset));
-    count.textContent = `${amounts(shares)} shares`;
-    gain.textContent = `${plus(won)} (${signed((100 * won) / paid, 1)})`;
+  keys.forEach((asset, i) => {
+    const [, gain, value] = list.children[i].firstChild.children;
+    value.textContent = dollars(asset === "cash" ? account.cash : worth(asset));
+    if (asset === "cash") return;
+    const won = worth(asset) - account.held[asset].paid;
+    gain.textContent = Math.round(won) ? plus(won) : "";
     gain.className = tone(won);
   });
 }
 
-/** List the latest orders. */
-function drawOrders() {
-  const list = $("orders"),
-    key = `${account.log[0]?.time} ${settings.currency}`;
-  $("h-orders").hidden = !account.log.length;
-  if (list.dataset.key === key) return;
-  list.dataset.key = key;
-  list.replaceChildren(
-    ...account.log.slice(0, 6).map(one => {
-      const line = make("li");
-      line.append(
-        make("span", `${one.value > 0 ? "Bought" : "Sold"} ${names[one.asset]}`),
-        make("span", `${short(new Date(one.time).toISOString().slice(0, 10))}, ${clock(one.time)}`),
-        make("b", dollars(one.value)),
-      );
-      return line;
-    }),
-  );
-}
-
-document.querySelectorAll("#sides button").forEach(one => {
-  one.onclick = () => set({ side: one.value, all: one.value === "sell", sum: 500 });
-});
+$("buy").onclick = () => openTicket(true);
+$("trade").onclick = trade;
 $("which").onchange = async () => {
   await change($("which").value);
-  set({ side: "buy", all: false });
+  drawTicket();
 };
 $("sum").oninput = () => {
   Object.assign(order, { all: false, sum: readAmount($("sum").value) ?? 0 });
-  if (!CSS.supports("field-sizing", "content")) $("sum").style.width = `${Math.max(1, $("sum").value.length) + 0.1}ch`;
-  $("done").textContent = "";
-  drawPractice();
+  fitSum();
+  drawTicket();
 };
 $("sum").onkeydown = event => {
   if (event.key === "Enter") $("sum").blur();
 };
-$("trade").onclick = trade;
-$("currency").onclick = () => {
-  settings.currency = settings.currency === "$" ? "\u20ac" : "$";
-  memory.set("currency", settings.currency);
-  $("sign").textContent = settings.currency;
-  paint();
-  drawPractice();
+/** Drag to a round amount, the end is everything. */
+$("share").oninput = () => {
+  const part = +$("share").value / 100,
+    limit = most(),
+    step = limit > 2000 ? 100 : limit > 200 ? 10 : 1;
+  Object.assign(order, { all: part === 1, sum: part === 1 ? limit : Math.min(limit, Math.round((part * limit) / step) * step) });
+  fill();
+  drawTicket();
+};
+/** A tap beside the ticket closes it. */
+$("ticket").onclick = event => {
+  if (event.target === $("ticket")) $("ticket").close();
 };
 $("reset").onclick = () => {
-  if ($("reset").textContent === "Reset") {
-    $("reset").textContent = "Sell all and start again?";
-    return setTimeout(() => ($("reset").textContent = "Reset"), 4000);
+  if ($("reset").textContent === "Start again") {
+    $("reset").textContent = "Tap again to clear everything";
+    return setTimeout(() => ($("reset").textContent = "Start again"), 4000);
   }
-  $("reset").textContent = "Reset";
+  $("reset").textContent = "Start again";
   account = { cash: START, held: {}, log: [] };
-  Object.assign(order, { side: "buy", sum: 500, all: false });
-  $("done").textContent = "";
   keep();
 };
 new ResizeObserver(drawPractice).observe($("curve"));
-fill();
 
 /** Say on the main page what is still in the stock. */
 function drawOwn() {
