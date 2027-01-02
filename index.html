@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is this move normal for my stock? Heft</title>
+  <meta name="description" content="Pick a stock and see whether its move since the last close is normal, and where it will probably close today.">
+  <script>
+    try {
+      const look = localStorage.getItem("look") ?? "light";
+      document.documentElement.dataset.look = look === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : look;
+    } catch {}
+  </script>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="chart.js" defer></script>
+  <script src="demo.js" defer></script>
+  <script src="page-flip.js" defer></script>
+  <script src="paper.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="span.js" defer></script>
+  <script src="portfolio.js" defer></script>
+  <script src="settings.js" defer></script>
+</head>
+<body>
+  <header>
+    <div id="top">
+      <img src="logo.svg" alt="" width="28" height="28"><b>Heft</b>
+      <nav aria-label="Pages"><a href="#">Today</a><a href="#news">News<span id="fresh"></span></a><a href="#portfolio">Portfolio</a><a href="#record">Record</a><a href="#markets">Markets</a></nav>
+    </div>
+    <h1><span class="pick" id="pick"><span id="name" aria-hidden="true"></span><select id="asset" aria-label="Stock"></select></span><span class="pick"><span id="day" aria-hidden="true"></span><select id="date" aria-label="Day"></select></span></h1>
+    <b id="title"></b>
+    <a id="more" href="#settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 8h9m6 0h3M3 16h3m6 0h9"/><path d="M12 5.5h5v5h-5zM6 13.5h5v5H6z"/></svg></a>
+    <p id="when" role="status">Loading prices and news</p>
+  </header>
+
+  <div id="answer">
+    <p id="verdict" hidden></p>
+    <p id="price"></p>
+    <p><span id="change"></span> <button id="mood" aria-expanded="false" aria-controls="why"></button></p>
+    <p id="why" hidden></p>
+  </div>
+
+  <main id="plot"><svg id="chart" role="img"></svg><div id="cross" hidden></div><div id="level" hidden></div><p id="tip" hidden></p></main>
+
+  <aside>
+    <section id="news" tabindex="-1" aria-label="News">
+      <div id="book"></div>
+      <p><button id="turn-back" aria-label="Page before">‹</button><span id="page" role="status"></span><button id="turn" aria-label="Next page">›</button></p>
+    </section>
+    <section id="record" tabindex="-1" aria-labelledby="h-record">
+      <h2 id="h-record">Track record</h2>
+      <p id="rate" class="large"></p>
+      <p id="hits"></p>
+      <div id="strip" class="strip" aria-hidden="true"></div>
+      <a class="next" href="#proof">How it was tested</a>
+      <ul id="sessions"></ul>
+    </section>
+    <section id="portfolio" tabindex="-1" aria-label="Portfolio">
+      <p id="total" class="large"></p>
+      <p id="gained"></p>
+      <svg id="curve" role="img"></svg>
+      <p id="spread"></p>
+      <ul id="owned"></ul>
+      <button id="add" class="main">Add a stock</button>
+      <button id="example" class="quiet">Show an example</button>
+      <dialog id="ticket" aria-labelledby="which-name">
+        <p id="stock"><span class="pick"><span id="which-name"></span><select id="which" aria-label="Stock"></select></span></p>
+        <label id="entry"><input id="count" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="0" aria-label="Number of shares"><span>shares</span></label>
+        <p id="later"></p>
+        <button id="save" class="main">Save</button>
+        <button id="remove" class="quiet">Remove</button>
+      </dialog>
+    </section>
+    <section id="markets" tabindex="-1" aria-label="Markets">
+      <p id="odd" class="large"></p>
+      <p>moves are unusual.</p>
+      <div id="signs" class="strip" aria-hidden="true"></div>
+      <ul id="others"></ul>
+    </section>
+    <section id="proof" tabindex="-1" aria-labelledby="h-proof">
+      <h2 id="h-proof">Tests</h2>
+      <div id="tests"></div>
+    </section>
+    <section id="settings" tabindex="-1" aria-label="Settings">
+      <figure><figcaption id="sample-name"></figcaption><svg id="sample" role="img"></svg></figure>
+      <h2>Appearance</h2>
+      <div class="row"><span>Look</span><p id="set-look" class="choice" role="group" aria-label="Look"><button value="light">Light</button><button value="dark">Dark</button><button value="auto">Auto</button></p></div>
+      <div class="row"><span>Chart</span><p id="set-chart" class="choice" role="group" aria-label="Chart"><button value="blocks">Blocks</button><button value="candles">Candles</button><button value="line">Line</button></p></div>
+      <div class="row"><span>Gains</span><p id="set-moves" class="choice" role="group" aria-label="Color of gains"><button value="green">Green</button><button value="red">Red</button><button value="safe">Color blind</button></p></div>
+      <h2>When Heft opens</h2>
+      <div class="row"><span>Stock</span><span class="pick"><span id="first-name" aria-hidden="true"></span><select id="first" aria-label="Stock shown first"></select></span></div>
+      <div class="row"><span>Time</span><p id="set-span" class="choice" role="group" aria-label="Time shown first"><button value="0">Day</button><button value="5">Week</button><button value="21">Month</button></p></div>
+      <h2>Data</h2>
+      <div class="row"><span>Forecasts saved</span><span id="saved-at"></span></div>
+      <div class="row"><span>Time zone</span><span id="zone"></span></div>
+      <div class="row"><span>Portfolio and settings<small>Stored only in this browser</small></span><button id="forget">Delete</button></div>
+      <h2>About</h2>
+      <a class="next" href="#proof">How the forecasts were tested</a>
+      <a class="next" href="https://github.com/YannKleees/heft" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>
+    </section>
+  </aside>
+
+  <div id="spans" role="group" aria-label="Time shown">
+    <button value="0">1D</button>
+    <button value="5">1W</button>
+    <button value="21">1M</button>
+    <button id="replay">Replay</button>
+  </div>
+
+  <footer id="facts">
+    <p id="stake"><label>$<input id="amount" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Amount invested at the last close"></label><span id="worth"></span></p>
+    <a id="own" href="#portfolio" hidden></a>
+    <a id="story" target="_blank" rel="noopener noreferrer" title="Top story, picked by an AI model" hidden></a>
+  </footer>
+
+</body>
+</html>
